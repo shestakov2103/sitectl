@@ -13,12 +13,13 @@ import (
 )
 
 var (
-	linuxUserRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	mysqlNameRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
-	mysqlUserRe = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
-	envKeyRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	branchRe    = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
-	sshKeyRe    = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( .*)?$`)
+	linuxUserRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	mysqlNameRe  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	mysqlUserRe  = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+	dockerNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	envKeyRe     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	branchRe     = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+	sshKeyRe     = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( .*)?$`)
 )
 
 // reservedEnv are variables the container needs for itself; env of site.yaml can not set them.
@@ -235,6 +236,22 @@ func (c *Config) Validate() error {
 	if c.Timezone != "" {
 		if _, err := time.LoadLocation(c.Timezone); err != nil {
 			errs = append(errs, fmt.Errorf("timezone: %q", c.Timezone))
+		}
+	}
+	for _, p := range []struct {
+		name string
+		port int
+	}{{"traefik.http_port", c.Traefik.HTTPPort}, {"traefik.https_port", c.Traefik.HTTPSPort}} {
+		if p.port < 1 || p.port > 65535 {
+			errs = append(errs, fmt.Errorf("%s: %d", p.name, p.port))
+		}
+	}
+	for field, name := range map[string]string{
+		"stack.project": c.Stack.Project, "stack.traefik": c.Stack.Traefik,
+		"stack.mysql": c.Stack.MySQL, "stack.mysql_volume": c.Stack.MySQLVolume,
+	} {
+		if !dockerNameRe.MatchString(name) {
+			errs = append(errs, fmt.Errorf("%s: %q", field, name))
 		}
 	}
 	if c.Mail != nil {

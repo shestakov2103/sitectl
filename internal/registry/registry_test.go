@@ -276,6 +276,8 @@ func TestConfigValidateErrors(t *testing.T) {
 		"smtp bad from": func(c *Config) {
 			c.Mail = &SMTP{Host: "smtp.b.ru", Port: 465, TLS: "smtps", User: "a@b.ru", From: "robot"}
 		},
+		"bad port":       func(c *Config) { c.Traefik.HTTPSPort = 0 },
+		"bad stack name": func(c *Config) { c.Stack.MySQL = "My SQL" },
 	}
 	for name, change := range tests {
 		c := DefaultConfig()

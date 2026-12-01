@@ -5,7 +5,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 
 TEST_PHP ?= 8.4
 
-.PHONY: build test vet fmt check linux images-test integration clean
+.PHONY: build test vet fmt check linux images-test integration integration-fast clean
 
 build:                ## sitectl for this machine
 	go build -trimpath -ldflags "$(LDFLAGS)" -o dist/sitectl ./cmd/sitectl
@@ -30,8 +30,11 @@ images-test:          ## site images for the integration tests, local architectu
 	docker build -q -f images/php/Dockerfile --build-arg PHP_VERSION=$(TEST_PHP) -t sitectl-test/sitectl-php:$(TEST_PHP) images
 	docker build -q -f images/static/Dockerfile -t sitectl-test/sitectl-static:latest images
 
-integration: images-test  ## real containers: images, compose.yaml, Traefik, cron, mail, SFTP
-	go test -tags integration -count=1 -timeout 20m ./test/integration
+integration: images-test  ## real containers: images, compose.yaml, Traefik, MySQL, cron, mail, SFTP, init in Debian
+	go test -tags integration -count=1 -timeout 30m ./test/integration
+
+integration-fast: images-test  ## the same without init in Debian (it downloads packages for minutes)
+	go test -tags integration -short -count=1 -timeout 20m ./test/integration
 
 clean:
 	rm -rf dist

@@ -1,0 +1,54 @@
+# Сгенерировано sitectl: общие контейнеры сервера, руками не править (sitectl init)
+name: sitectl
+services:
+  mysql:
+    image: mysql:9.7.4
+    container_name: mysql
+    restart: unless-stopped
+    command:
+      - --innodb-buffer-pool-size=256M
+      - --performance-schema=OFF
+      - --sql-mode=NO_ENGINE_SUBSTITUTION
+      - --max-allowed-packet=64M
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    volumes:
+      - sitectl-mysql:/var/lib/mysql
+      - /var/lib/sitectl/mysql/root_password:/run/secrets/root_password:ro
+    labels:
+      sitectl.role: mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$(cat /run/secrets/root_password)" mysqladmin -uroot -h127.0.0.1 ping --silent
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+  traefik:
+    image: traefik:v3.8.0
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/sitectl/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - /var/lib/sitectl/traefik/dynamic:/etc/traefik/dynamic:ro
+      - /var/lib/sitectl/traefik/acme.json:/acme.json
+    labels:
+      sitectl.role: traefik
+networks:
+  default:
+    name: sitectl
+volumes:
+  sitectl-mysql:
+    name: sitectl-mysql

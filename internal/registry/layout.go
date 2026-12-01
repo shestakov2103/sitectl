@@ -52,3 +52,9 @@ func (l Layout) MySQLRootPasswordFile() string {
 func (l Layout) SMTPPasswordFile() string  { return filepath.Join(l.LibDir, "smtp_password") }
 func (l Layout) ACMEFile() string          { return filepath.Join(l.LibDir, "traefik", "acme.json") }
 func (l Layout) TraefikDynamicDir() string { return filepath.Join(l.LibDir, "traefik", "dynamic") }
+
+// StackComposeFile is compose.yaml of the shared containers of the server: Traefik and MySQL.
+func (l Layout) StackComposeFile() string { return filepath.Join(l.LibDir, "compose.yaml") }
+
+// TraefikConfigFile is the static configuration of Traefik.
+func (l Layout) TraefikConfigFile() string { return filepath.Join(l.LibDir, "traefik", "traefik.yml") }

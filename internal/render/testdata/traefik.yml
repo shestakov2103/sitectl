@@ -1,0 +1,30 @@
+# Сгенерировано sitectl из /etc/sitectl/config.yaml, руками не править
+certificatesResolvers:
+  le:
+    acme:
+      email: admin@example.ru
+      storage: /acme.json
+      tlsChallenge: {}
+entryPoints:
+  web:
+    address: :80
+    http:
+      redirections:
+        entryPoint:
+          permanent: true
+          scheme: https
+          to: websecure
+  websecure:
+    address: :443
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+log:
+  level: WARN
+providers:
+  docker:
+    exposedByDefault: false
+    watch: true
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true

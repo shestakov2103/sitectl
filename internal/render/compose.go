@@ -201,24 +201,40 @@ type composeFile struct {
 	Name     string             `yaml:"name"`
 	Services map[string]service `yaml:"services"`
 	Networks map[string]network `yaml:"networks"`
+	Volumes  map[string]volume  `yaml:"volumes,omitempty"`
 }
 
 type service struct {
 	Image         string            `yaml:"image"`
 	ContainerName string            `yaml:"container_name"`
 	Restart       string            `yaml:"restart"`
-	User          quoted            `yaml:"user"`
+	User          quoted            `yaml:"user,omitempty"`
 	Command       []string          `yaml:"command,omitempty"`
-	WorkingDir    string            `yaml:"working_dir"`
-	MemLimit      string            `yaml:"mem_limit"`
+	WorkingDir    string            `yaml:"working_dir,omitempty"`
+	MemLimit      string            `yaml:"mem_limit,omitempty"`
 	CPUs          float64           `yaml:"cpus,omitempty"`
-	PidsLimit     int               `yaml:"pids_limit"`
-	CapDrop       []string          `yaml:"cap_drop"`
-	SecurityOpt   []string          `yaml:"security_opt"`
-	Environment   map[string]string `yaml:"environment"`
-	Volumes       []string          `yaml:"volumes"`
-	Networks      []string          `yaml:"networks"`
-	Labels        map[string]string `yaml:"labels"`
+	PidsLimit     int               `yaml:"pids_limit,omitempty"`
+	CapDrop       []string          `yaml:"cap_drop,omitempty"`
+	SecurityOpt   []string          `yaml:"security_opt,omitempty"`
+	Ports         []string          `yaml:"ports,omitempty"`
+	Environment   map[string]string `yaml:"environment,omitempty"`
+	Volumes       []string          `yaml:"volumes,omitempty"`
+	Networks      []string          `yaml:"networks,omitempty"`
+	Labels        map[string]string `yaml:"labels,omitempty"`
+	Healthcheck   *healthcheck      `yaml:"healthcheck,omitempty"`
+}
+
+type healthcheck struct {
+	Test          []string `yaml:"test"`
+	Interval      string   `yaml:"interval"`
+	Timeout       string   `yaml:"timeout"`
+	Retries       int      `yaml:"retries"`
+	StartPeriod   string   `yaml:"start_period"`
+	StartInterval string   `yaml:"start_interval"`
+}
+
+type volume struct {
+	Name string `yaml:"name"`
 }
 
 // quoted is written in double quotes: "1001:1001" unquoted is a base-60 number for YAML 1.1 parsers.
@@ -230,5 +246,5 @@ func (q quoted) MarshalYAML() (any, error) {
 
 type network struct {
 	Name     string `yaml:"name"`
-	External bool   `yaml:"external"`
+	External bool   `yaml:"external,omitempty"`
 }

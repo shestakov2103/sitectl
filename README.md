@@ -7,6 +7,19 @@
 
 Статус: в разработке, первая версия.
 
+## Что уже работает
+
+```bash
+sitectl init [--email admin@example.ru]   # система (Docker, firewall, fail2ban, swap, логи) + Traefik и MySQL
+sitectl site add stim-tricotage.ru       # пользователь, папка, сеть, контейнер; www → 301 на основной
+sitectl site list / show <сайт>
+sitectl site apply <сайт>|--all          # применить site.yaml и .config/ (с проверкой)
+sitectl site start|stop|restart <сайт>
+sitectl site remove <сайт>
+```
+
+Дальше по ТЗ: базы данных, SFTP и shell, деплой из git, почта сервера, логи, TUI, перенос со старого `site`.
+
 ## Документация
 
 - [docs/spec.md](docs/spec.md) — ТЗ первой версии
@@ -22,7 +35,8 @@
 make check     # gofmt, go vet, тесты
 make build     # dist/sitectl
 make linux     # dist/sitectl-linux-amd64, dist/sitectl-linux-arm64
-make integration   # собрать тестовые образы и проверить их в настоящих контейнерах (нужен Docker)
+make integration        # тестовые образы и проверка в настоящих контейнерах (нужен Docker), с init в Debian
+make integration-fast   # то же без init в Debian (он несколько минут качает пакеты)
 ```
 
 Интеграционные тесты (`test/integration`) поднимают сайты из сгенерированного compose.yaml: PHP, статика, Node,
