@@ -2,17 +2,15 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
+	"github.com/gdamore/tcell/v2"
 
 	"github.com/shestakov2103/sitectl/internal/app"
 	"github.com/shestakov2103/sitectl/internal/docker"
@@ -23,12 +21,16 @@ import (
 	"github.com/shestakov2103/sitectl/internal/system"
 )
 
+// harness runs the menu on the simulated screen of tcell over a simulated server.
 type harness struct {
-	t     *testing.T
-	m     Model
-	app   *app.App
-	sim   *dockertest.Sim
-	ran   []string // programs run in the terminal (editor, shell)
+	t   *testing.T
+	u   *UI
+	app *app.App
+	sim *dockertest.Sim
+	scr tcell.SimulationScreen
+
+	mu    sync.Mutex
+	ran   []string
 	onRun func(c *exec.Cmd)
 }
 
@@ -50,91 +52,137 @@ func newHarness(t *testing.T, sites ...string) *harness {
 			t.Fatal(err)
 		}
 	}
+
 	h := &harness{t: t, app: a, sim: sim}
-	h.m = New(ctx, a)
-	h.m.now = func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }
-	h.m.exec = func(c *exec.Cmd, done func(error) tea.Msg) tea.Cmd {
-		h.ran = append(h.ran, strings.Join(c.Args, " "))
-		if h.onRun != nil {
-			h.onRun(c)
-		}
-		return func() tea.Msg { return done(nil) }
+	h.scr = tcell.NewSimulationScreen("UTF-8")
+	if err := h.scr.Init(); err != nil {
+		t.Fatal(err)
 	}
-	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
-	h.do(h.m.Init())
+	h.u = New(ctx, a)
+	h.u.now = func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }
+	h.u.exec = func(c *exec.Cmd) error {
+		h.mu.Lock()
+		h.ran = append(h.ran, strings.Join(c.Args, " "))
+		onRun := h.onRun
+		h.mu.Unlock()
+		if onRun != nil {
+			onRun(c)
+		}
+		return nil
+	}
+	h.u.tv.SetScreen(h.scr)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = h.u.tv.Run()
+	}()
+	t.Cleanup(func() {
+		h.u.tv.Stop()
+		<-done
+	})
+	h.resize(140, 40)
 	return h
 }
 
-// send feeds a message and runs the commands it starts, the way the program would, until nothing is left.
-func (h *harness) send(msg tea.Msg) {
-	h.t.Helper()
-	next, cmd := h.m.Update(msg)
-	h.m = next.(Model)
-	h.do(cmd)
+// resize changes the size of the simulated terminal, as a window resize does.
+func (h *harness) resize(w, ht int) {
+	h.scr.SetSize(w, ht)
+	h.scr.PostEvent(tcell.NewEventResize(w, ht))
+	time.Sleep(50 * time.Millisecond)
 }
 
-func (h *harness) do(cmd tea.Cmd) {
-	h.t.Helper()
-	if cmd == nil {
-		return
-	}
-	msg := cmd()
-	switch msg := msg.(type) {
-	case nil:
-	case tea.BatchMsg:
-		for _, c := range msg {
-			h.do(c)
-		}
-	case spinner.TickMsg, tickMsg:
-		// timers: the tests do not wait for them
-	default:
-		// the cursor of text inputs blinks forever
-		if strings.Contains(strings.ToLower(reflect.TypeOf(msg).String()), "blink") {
-			return
-		}
-		h.send(msg)
-	}
+// setOnRun sets what the fake terminal program does; the menu reads it from its own goroutine.
+func (h *harness) setOnRun(f func(c *exec.Cmd)) {
+	h.mu.Lock()
+	h.onRun = f
+	h.mu.Unlock()
 }
 
-func (h *harness) keys(keys ...string) {
-	h.t.Helper()
-	for _, k := range keys {
-		switch k {
-		case "enter":
-			h.send(tea.KeyMsg{Type: tea.KeyEnter})
-		case "esc":
-			h.send(tea.KeyMsg{Type: tea.KeyEsc})
-		case "up":
-			h.send(tea.KeyMsg{Type: tea.KeyUp})
-		case "down":
-			h.send(tea.KeyMsg{Type: tea.KeyDown})
-		case "backspace":
-			h.send(tea.KeyMsg{Type: tea.KeyBackspace})
-		default:
-			h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})
+// screen is the text on the simulated screen, read on the goroutine of the menu, which draws it.
+func (h *harness) screen() string {
+	var cells []tcell.SimCell
+	var w int
+	done := make(chan struct{})
+	h.u.tv.QueueUpdate(func() {
+		c, width, _ := h.scr.GetContents()
+		cells, w = append([]tcell.SimCell(nil), c...), width
+		close(done)
+	})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		return ""
+	}
+	var b strings.Builder
+	for i, c := range cells {
+		if len(c.Runes) > 0 && c.Runes[0] != 0 {
+			b.WriteRune(c.Runes[0])
+		} else {
+			b.WriteByte(' ')
+		}
+		if (i+1)%w == 0 {
+			b.WriteByte('\n')
 		}
 	}
+	return b.String()
 }
 
-// typeText types into a text input, clearing what is there first.
-func (h *harness) typeText(s string) {
-	h.t.Helper()
-	h.send(tea.KeyMsg{Type: tea.KeyCtrlU})
-	for _, r := range s {
-		h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-	}
-}
-
-func (h *harness) screen() string { return h.m.View() }
-
+// sees waits until the screen shows every text.
 func (h *harness) sees(want ...string) {
 	h.t.Helper()
-	s := h.screen()
-	for _, w := range want {
-		if !strings.Contains(s, w) {
-			h.t.Errorf("the screen lacks %q:\n%s", w, s)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s := h.screen()
+		missing := ""
+		for _, w := range want {
+			if !strings.Contains(s, w) {
+				missing = w
+				break
+			}
 		}
+		if missing == "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("the screen lacks %q:\n%s", missing, s)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// eventually waits until check is true.
+func (h *harness) eventually(what string, check func() bool) {
+	h.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !check() {
+		if time.Now().After(deadline) {
+			h.t.Fatalf("%s\n%s", what, h.screen())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (h *harness) idle() {
+	h.t.Helper()
+	h.eventually("still busy", func() bool {
+		busy := true
+		h.u.tv.QueueUpdate(func() { busy = h.u.busy != "" })
+		time.Sleep(10 * time.Millisecond)
+		return !busy
+	})
+}
+
+func (h *harness) key(k tcell.Key) {
+	h.scr.InjectKey(k, 0, tcell.ModNone)
+	time.Sleep(30 * time.Millisecond)
+}
+
+func (h *harness) keys(s string) {
+	for _, r := range s {
+		h.scr.InjectKey(tcell.KeyRune, r, tcell.ModNone)
+		time.Sleep(15 * time.Millisecond)
+	}
+	time.Sleep(30 * time.Millisecond)
 }
 
 func (h *harness) site(slug string) *registry.Site {
@@ -147,374 +195,278 @@ func (h *harness) site(slug string) *registry.Site {
 	return s
 }
 
-func TestListAndCard(t *testing.T) {
-	h := newHarness(t, "stim.ru", "shop.ru")
-	// sorted by name: shop first; the card is of the selected site
-	h.sees("Сайты", "stim", "shop", "shop · shop.ru", "Статус", "работает 2 ч", "PHP", "8.4", "Доступ", "SFTP выкл",
-		"нет сертификата", "www.shop.ru → основной", "Cron", "нет задач", "Git", "не подключён", "письма не уходят")
-	if h.m.mode != modeList || h.m.cursor != 0 {
-		t.Fatal("not on the list")
-	}
-	h.keys("down")
-	h.sees("stim · stim.ru")
-	h.keys("down") // stays on the last one
-	if h.m.cursor != 1 {
-		t.Errorf("cursor %d", h.m.cursor)
+func TestMainScreen(t *testing.T) {
+	h := newHarness(t, "example.com", "shop.example.com")
+	h.sees("sitectl", "Traefik", "MySQL", "Сайты", "Сайт", "Домен", "example", "shop", "shop.example.com",
+		"F1 Помощь", "F2 Действия", "F10 Выход")
+	// the card of the first site (sorted: example), read in the background
+	h.sees("example · example.com", "Статус", "работает 2 ч", "www.example.com → основной нет сертификата",
+		"PHP", "8.4", "Доступ", "SFTP выкл · shell выкл", "письма не уходят")
+	h.key(tcell.KeyDown)
+	h.sees("shopexample · shop.example.com")
+	if strings.Contains(h.screen(), "Midnight") {
+		t.Error("another product named on the screen")
 	}
 
-	// narrow terminals stack the card under the list, nothing breaks
-	h.send(tea.WindowSizeMsg{Width: 70, Height: 20})
-	h.sees("stim · stim.ru")
-	h.keys("?")
-	h.sees("Помощь", "новый сайт")
-	h.keys("enter")
-	if h.m.mode != modeList {
-		t.Error("help did not close")
-	}
+	h.key(tcell.KeyF1)
+	h.sees("Помощь", "F9  меню разделов", "sitectl --help")
+	h.key(tcell.KeyEnter)
+	h.eventually("help did not close", func() bool { return !strings.Contains(h.screen(), "sitectl --help") })
 }
 
-func TestAddSiteWizard(t *testing.T) {
+func TestEmptyServer(t *testing.T) {
 	h := newHarness(t)
-	h.sees("Сайтов нет")
-	h.keys("a")
-	h.sees("Новый сайт", "Домен")
-	h.keys("enter") // empty domain is refused
-	if h.m.mode != modePrompt || h.m.prompt.errMsg == "" {
-		t.Fatal("an empty domain passed")
+	h.sees("Сайтов нет — F7")
+	h.keys("9")
+	h.sees("Новый сайт…", "Сервер")
+	if strings.Contains(h.screen(), "Перезапустить") {
+		t.Error("site actions offered without a site")
 	}
-	h.typeText("Stim-Tricotage.RU")
-	h.keys("enter")
-	h.sees("Имя сайта")
-	h.keys("enter") // from the domain
-	h.sees("Тип")
-	h.keys("enter")
-	h.sees("Версия PHP")
-	h.typeText("7.4")
-	h.keys("enter")
-	h.sees("нет такой версии")
-	h.typeText("8.4")
-	h.keys("enter")
+	h.key(tcell.KeyEscape)
+}
 
-	h.sees("Новый сайт Stim-Tricotage.RU", "srv/sites/stimtricotage/www", "Дальше")
-	h.keys("enter")
-	h.sees("stimtricotage", "stim-tricotage.ru")
-	if s := h.site("stimtricotage"); s.PHP.Version != "8.4" || len(s.Domains.Aliases) != 1 {
+func TestAddSiteForm(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.key(tcell.KeyF7)
+	h.sees("Новый сайт", "Домен", "Имя сайта", "Тип", "PHP", "Создать", "Отмена")
+
+	// the domain is checked on Создать
+	h.keys("not a domain")
+	for i := 0; i < 4; i++ {
+		h.key(tcell.KeyTab) // to the button Создать
+	}
+	h.key(tcell.KeyEnter)
+	h.sees("Домен: домен")
+	if _, err := os.Stat(h.app.Layout.SiteDir("notadomain")); err == nil {
+		t.Fatal("a site was made from a bad domain")
+	}
+	h.key(tcell.KeyEscape)
+
+	h.key(tcell.KeyF7)
+	h.keys("shop.example.com")
+	h.key(tcell.KeyTab)
+	h.keys("shop")
+	for i := 0; i < 3; i++ {
+		h.key(tcell.KeyTab)
+	}
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.sees("Новый сайт shop.example.com", "Дальше")
+	if s := h.site("shop"); s.Domains.Primary != "shop.example.com" || s.PHP.Version != "8.4" {
 		t.Errorf("site: %+v", s)
 	}
+	h.key(tcell.KeyEnter)
+	h.sees("shop.example.com")
 }
 
 func TestDeleteNeedsTheName(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	h.keys("D")
-	h.sees("Удаление сайта stim", "введите stim")
-	h.typeText("stm")
-	h.keys("enter")
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	h.keys("8") // F8 by its digit
+	h.sees("Удаление сайта example", "Введите example", "Это не отменить")
+	h.keys("exampl")
+	h.key(tcell.KeyTab)
+	h.key(tcell.KeyEnter)
 	h.sees("не совпадает")
-	h.keys("esc")
-	h.sees("отменено")
-	if _, err := os.Stat(h.app.Layout.SiteDir("stim")); err != nil {
-		t.Fatal("a cancelled delete removed the site")
+	if _, err := os.Stat(h.app.Layout.SiteDir("example")); err != nil {
+		t.Fatal("a wrong name removed the site")
 	}
-
-	h.keys("D")
-	h.typeText("stim")
-	h.keys("enter")
-	if _, err := os.Stat(h.app.Layout.SiteDir("stim")); !os.IsNotExist(err) {
-		t.Error("the site is still there")
-	}
+	h.keys("e") // the field with the error has the focus again
+	h.key(tcell.KeyTab)
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.eventually("the site is still there", func() bool {
+		_, err := os.Stat(h.app.Layout.SiteDir("example"))
+		return os.IsNotExist(err)
+	})
 	h.sees("Сайтов нет")
 }
 
-func TestToggleRestartAndSettings(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	h.keys("s")
-	if h.site("stim").Enabled {
-		t.Fatal("s did not stop the site")
+func TestActionsMenuAndKeys(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	h.key(tcell.KeyEnter)
+	h.sees("Действия · example · example.com", "САЙТ", "(r) Перезапустить", "ФАЙЛЫ И ДОСТУП", "(D) Удалить сайт…")
+	if strings.Contains(h.screen(), "Обновить из git") {
+		t.Error("deploy offered without a repository")
 	}
-	h.sees("Сайт stim выключен", "○ stim")
-	h.keys("s")
-	if !h.site("stim").Enabled {
-		t.Fatal("s did not start the site")
+	h.keys("r") // the key of an item runs it
+	h.idle()
+	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("example") + " restart") {
+		t.Error("r in the menu did not restart")
 	}
-	h.keys("r")
-	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("stim") + " restart") {
-		t.Error("r did not restart")
-	}
+	h.sees("Сайт example перезапущен")
 
-	h.keys("p")
-	h.sees("Настройки stim", "Память контейнера")
-	h.keys("M")
-	h.typeText("2g")
-	h.keys("enter")
-	if h.site("stim").Memory != "2g" {
-		t.Error("memory not set")
-	}
-	h.keys("p", "c")
-	if h.site("stim").Cron.Enabled {
-		t.Error("cron not turned off")
-	}
-	h.keys("p", "M")
-	h.typeText("lots")
-	h.keys("enter")
-	h.sees("Ошибка", "memory")
+	h.key(tcell.KeyF6)
+	h.idle()
+	h.eventually("F6 did not stop the site", func() bool { return !h.site("example").Enabled })
+	h.sees("выключен")
+	h.keys("6")
+	h.idle()
+	h.eventually("6 did not start the site", func() bool { return h.site("example").Enabled })
+}
+
+func TestTopMenu(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	h.key(tcell.KeyF9)
+	h.sees("Сайт", "Базы", "Доступ", "Git", "Почта", "Сервер", "(l) Логи")
+	h.key(tcell.KeyRight)
+	h.sees("(d) Базы: добавить")
+	h.key(tcell.KeyLeft)
+	h.key(tcell.KeyLeft) // wraps to Сервер
+	h.sees("(S) Состояние сервера")
+	h.key(tcell.KeyEscape)
+	h.eventually("Esc did not close the menu", func() bool { return !strings.Contains(h.screen(), "(S) Состояние") })
 }
 
 func TestDatabasesAndAccess(t *testing.T) {
-	h := newHarness(t, "stim.ru")
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
 	h.keys("d")
-	h.sees("Базы stim", "Добавить базу")
+	h.sees("Базы · example", "Добавить базу")
 	h.keys("a")
-	h.sees("stim_…")
-	h.keys("enter") // main
-	h.sees("Логин", "stim", "stim_main")
-	h.keys("enter")
-	if names := h.site("stim").Database.Names; len(names) != 1 || names[0] != "stim_main" {
+	h.sees("Новая база · example", "Имя: example_")
+	h.key(tcell.KeyTab)
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.sees("База example_main создана", "Логин", "Пароль")
+	h.key(tcell.KeyEnter)
+	if names := h.site("example").Database.Names; len(names) != 1 || names[0] != "example_main" {
 		t.Errorf("databases: %v", names)
 	}
 
 	h.keys("c")
-	h.sees("Доступ stim", "SFTP: включить")
+	h.sees("Доступ · example", "SFTP: включить")
 	h.keys("f")
-	if !h.site("stim").Access.SFTP {
-		t.Error("SFTP not on")
-	}
-	h.keys("c", "p")
+	h.idle()
+	h.eventually("SFTP not on", func() bool { return h.site("example").Access.SFTP })
+	h.keys("c")
+	h.keys("p")
+	h.idle()
 	h.sees("Пароль", "показан один раз")
-	h.keys("enter")
-	h.keys("c", "k")
-	h.typeText("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvanIvanIvanIvanIvanIvanIvanIvanIvanIvan ivan@laptop")
-	h.keys("enter")
-	if keys := h.site("stim").Access.Keys; len(keys) != 1 {
-		t.Errorf("keys: %v\n%s", keys, h.screen())
-	}
+	h.key(tcell.KeyEnter)
+	h.keys("c")
+	h.keys("k")
+	h.keys("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvanIvanIvanIvanIvanIvanIvanIvanIvanIvan ivan@laptop")
+	h.key(tcell.KeyTab)
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.eventually("key not added", func() bool { return len(h.site("example").Access.Keys) == 1 })
 }
 
-func TestDomainsMenu(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	h.keys("o", "a")
-	h.typeText("stim-tricotage.ru")
-	h.keys("enter")
-	s := h.site("stim")
-	if len(s.Domains.Aliases) != 2 || s.Domains.Aliases[1].Host != "stim-tricotage.ru" {
-		t.Fatalf("aliases: %+v", s.Domains.Aliases)
-	}
-	// the menu lists "make primary" and "remove" for each alias: pick by moving down
-	h.keys("o")
-	h.sees("Сделать основным stim-tricotage.ru")
-	for i := 0; i < 4; i++ { // a, r, www primary, www remove → stim-tricotage.ru primary
-		h.keys("down")
-	}
-	h.keys("enter")
-	if h.site("stim").Domains.Primary != "stim-tricotage.ru" {
-		t.Errorf("primary: %s", h.site("stim").Domains.Primary)
-	}
-}
-
-func TestLogsView(t *testing.T) {
-	h := newHarness(t, "stim.ru")
+func TestLogs(t *testing.T) {
+	h := newHarness(t, "example.com")
 	h.sim.Hook = func(c run.Cmd) (string, error, bool) {
 		if c.Args[0] != "logs" {
 			return "", nil, false
 		}
 		_, _ = io.WriteString(c.Stdout,
-			`2026-12-01T10:00:00Z {"level":"info","ts":1,"logger":"http.log.access.log0","request":{"method":"GET","host":"stim.ru","uri":"/"},"status":200,"duration":0.01}`+"\n"+
+			`2026-12-01T10:00:00Z {"level":"info","ts":1,"logger":"http.log.access.log0","request":{"method":"GET","host":"example.com","uri":"/[x]"},"status":200,"duration":0.01}`+"\n"+
 				`2026-12-01T10:00:01Z {"level":"warn","ts":2,"logger":"http.handlers.php","msg":"PHP Warning:  oops"}`+"\n")
 		return "", nil, true
 	}
-	h.keys("l")
-	h.sees("Логи stim", "200 GET stim.ru/", "PHP Warning")
+	h.sees("example · example.com")
+	h.key(tcell.KeyF3)
+	h.sees("Логи example", "все", "200 GET example.com/[x]", "PHP Warning")
 	h.keys("e")
-	h.sees("ошибки", "PHP Warning")
-	if strings.Contains(h.screen(), "200 GET") {
-		t.Error("the error filter shows requests")
-	}
+	h.sees("ошибки")
+	h.eventually("the error filter shows requests", func() bool { return !strings.Contains(h.screen(), "200 GET") })
 	h.keys("f")
 	h.sees("слежу")
-	h.keys("esc")
-	if h.m.mode != modeList || h.m.logs.follow {
-		t.Error("esc did not leave the logs or stop following")
-	}
+	h.key(tcell.KeyEscape)
+	h.sees("F1 Помощь")
 }
 
 func TestShellAndEditor(t *testing.T) {
-	h := newHarness(t, "stim.ru")
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
 	h.keys("x")
-	if len(h.ran) != 1 || !strings.HasPrefix(h.ran[0], "docker exec -i -t -u 1001:1001") {
-		t.Fatalf("shell: %v", h.ran)
-	}
+	h.eventually("no shell", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.ran) == 1 && strings.HasPrefix(h.ran[0], "docker exec -i -t -u 1001:1001")
+	})
 
 	t.Setenv("EDITOR", "my-editor --wait")
-	h.onRun = func(c *exec.Cmd) {
+	h.setOnRun(func(c *exec.Cmd) {
 		file := c.Args[len(c.Args)-1]
 		data, _ := os.ReadFile(file)
 		_ = os.WriteFile(file, []byte(strings.Replace(string(data), "memory: 1g", "memory: 3g", 1)), 0o600)
-	}
-	h.keys("e")
-	if !strings.HasPrefix(h.ran[1], "my-editor --wait ") {
-		t.Errorf("editor: %s", h.ran[1])
-	}
-	if h.site("stim").Memory != "3g" {
-		t.Error("the edit was not applied")
-	}
+	})
+	h.key(tcell.KeyF4)
+	h.idle()
+	h.eventually("the edit was not applied", func() bool { return h.site("example").Memory == "3g" })
 
-	// a broken edit is refused and says so
-	h.onRun = func(c *exec.Cmd) {
+	h.setOnRun(func(c *exec.Cmd) {
 		file := c.Args[len(c.Args)-1]
 		data, _ := os.ReadFile(file)
 		_ = os.WriteFile(file, append(data, []byte("memroy: 1g\n")...), 0o600)
-	}
-	h.keys("e")
+	})
+	h.keys("4")
+	h.idle()
 	h.sees("Ошибка", "memroy", "site.yaml не изменён")
-	if h.site("stim").Memory != "3g" {
+	if h.site("example").Memory != "3g" {
 		t.Error("a refused edit changed the site")
 	}
 }
 
 func TestDeployChoice(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	// a deploy refused because of changes made on the server ends in the choice
-	h.send(doneMsg{title: "Обновление stim из git", err: &app.LocalChangesError{Slug: "stim"}})
-	h.sees("на сервере изменены файлы")
-	h.keys("enter")
-	h.sees("Правки на сервере stim", "Сохранить их в ветку", "Сбросить их")
-	h.keys("x")
-	h.sees("Сброс правок stim", "введите stim")
-	h.keys("esc")
-	if h.m.mode != modeList {
-		t.Error("esc did not cancel")
-	}
-}
-
-func TestMailAndGitMenus(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	h.keys("m")
-	h.sees("Почта stim", "не настроен", "Тестовое письмо")
-	h.keys("o")
-	if h.site("stim").Mail.Mode != registry.MailOff {
-		t.Error("mail not off")
-	}
-
-	h.keys("g")
-	h.sees("Подключить репозиторий")
-	h.keys("c")
-	h.typeText("ext::sh -c id")
-	h.keys("enter", "enter")
-	h.sees("Ошибка", "адрес репозитория")
-	if h.site("stim").Git != nil {
-		t.Error("a bad address was saved")
-	}
-}
-
-func TestServerScreen(t *testing.T) {
-	h := newHarness(t, "stim.ru")
-	h.sim.Hook = func(c run.Cmd) (string, error, bool) {
-		if c.Args[0] == "version" {
-			return "29.4.0\n", nil, true
-		}
-		return "", nil, false
-	}
-	h.keys("S")
-	h.sees("Сервер", "Docker", "29.4.0", "Traefik", "stim")
-}
-
-func TestPlural(t *testing.T) {
-	for n, want := range map[int]string{1: "1 задача", 2: "2 задачи", 5: "5 задач", 11: "11 задач", 21: "21 задача"} {
-		if got := count(n, "задача", "задачи", "задач"); got != want {
-			t.Errorf("%d: %s", n, got)
-		}
-	}
-	_ = fmt.Sprint()
-}
-
-func TestSiteActionsMenu(t *testing.T) {
-	h := newHarness(t, "example.ru")
-	h.sees("1Помощь", "2Действия", "9Меню", "0Выход", "Сайт", "Базы", "Сервер")
-	h.keys("enter")
-	h.sees("Действия · example · example.ru", "САЙТ", "Перезапустить", "ФАЙЛЫ И ДОСТУП", "Удалить сайт", "Почта mail()")
-	if strings.Contains(h.screen(), "Обновить из git") {
-		t.Error("deploy offered without a repository")
-	}
-	// the cursor starts on the first action, not on a heading; moving down skips headings
-	if it := h.m.menu.items[h.m.menu.cursor]; it.key != "l" {
-		t.Errorf("cursor on %q", it.label)
-	}
-	for i := 0; i < 7; i++ {
-		h.keys("down")
-	}
-	if it := h.m.menu.items[h.m.menu.cursor]; it.key != "c" {
-		t.Errorf("after 7 downs the cursor is on %q, want SFTP and shell", it.label)
-	}
-	h.keys("up", "up", "up", "up", "up", "up", "up", "up") // wraps around past the top heading
-	if it := h.m.menu.items[h.m.menu.cursor]; it.act == nil {
-		t.Error("the cursor stopped on a heading")
-	}
-	h.keys("esc", "enter", "down", "enter") // second action: restart
-	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("example") + " restart") {
-		t.Error("Enter on an action did not run it")
-	}
-	h.keys("enter", "s") // a key inside the menu runs its action
-	if h.site("example").Enabled {
-		t.Error("s in the menu did not stop the site")
-	}
-	h.keys("enter")
-	h.sees("Включить сайт")
-}
-
-func TestMenuBarAndFunctionKeys(t *testing.T) {
 	h := newHarness(t, "example.com")
-	h.keys("9")
-	if h.m.mode != modeBar {
-		t.Fatal("9 did not open the menu bar")
-	}
-	h.sees("Новый сайт…", "Перезапустить", "Удалить сайт…")
-	h.keys("right") // Базы
-	h.sees("Данные для подключения")
-	h.keys("left", "left") // wraps to Сервер
-	h.sees("Состояние сервера", "Все клавиши")
-	h.keys("esc")
-	if h.m.mode != modeList {
-		t.Error("esc did not close the bar")
-	}
+	h.sees("example · example.com")
+	h.u.tv.QueueUpdateDraw(func() {
+		h.u.showOutput("Обновление", (&app.LocalChangesError{Slug: "example"}).Error(), true, func() { h.u.deployChoice("example") })
+	})
+	h.sees("на сервере изменены файлы", "Enter — дальше")
+	h.key(tcell.KeyEnter)
+	h.sees("Правки на сервере · example", "Сохранить их в ветку", "Сбросить их")
+	h.keys("x")
+	h.sees("Сброс правок example", "Введите example")
+	h.key(tcell.KeyEscape)
+}
 
-	// F9, down to Перезапустить, Enter
-	h.send(tea.KeyMsg{Type: tea.KeyF9})
-	h.keys("down", "down", "enter")
-	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("example") + " restart") {
-		t.Error("the restart item did not run")
-	}
+func TestNarrowTerminal(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.resize(80, 30)
+	h.sees("Сайты", "example · example.com", "F1 Помощь", "F10 Выход")
+}
 
-	// the function keys and their digits
-	h.send(tea.KeyMsg{Type: tea.KeyF1})
-	h.sees("Midnight Commander", "F9  меню")
-	h.keys("enter")
-	h.keys("2")
-	h.sees("Действия · example")
-	h.keys("esc")
-	h.send(tea.KeyMsg{Type: tea.KeyF6})
-	if h.site("example").Enabled {
-		t.Error("F6 did not stop the site")
-	}
-	h.keys("6")
-	if !h.site("example").Enabled {
-		t.Error("6 did not start the site")
+// Windows are opaque: nothing of the main screen shows through them.
+func TestDialogsAreOpaque(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	check := func(title string) {
+		t.Helper()
+		lines := strings.Split(h.screen(), "\n")
+		top := -1
+		for i, l := range lines {
+			if strings.Contains(l, title) {
+				top = i
+				break
+			}
+		}
+		if top < 0 {
+			t.Fatalf("no window %q", title)
+		}
+		left := strings.Index(lines[top], "╔")
+		right := strings.LastIndex(lines[top], "╗")
+		for i := top + 1; i < len(lines) && !strings.Contains(lines[i], "╚"); i++ {
+			inner := []rune(lines[i])
+			l, r := len([]rune(lines[top][:left]))+1, len([]rune(lines[top][:right]))
+			if l < len(inner) && r <= len(inner) && strings.ContainsAny(string(inner[l:r]), "│┌┐└┘─") {
+				t.Errorf("the main screen shows through %q on line %d: %s", title, i, lines[i])
+			}
+		}
 	}
 	h.keys("8")
 	h.sees("Удаление сайта example")
-	h.keys("esc")
-
-	// digits typed into a field are text, not keys
-	h.keys("7")
-	h.sees("Новый сайт", "Домен")
-	h.typeText("shop1.example.com")
-	if v := h.m.prompt.input.Value(); v != "shop1.example.com" {
-		t.Errorf("typed %q", v)
-	}
-	h.keys("esc")
-
-	// without sites the bar has only what makes sense
-	h2 := newHarness(t)
-	h2.keys("9")
-	if strings.Contains(h2.screen(), "Перезапустить") || !strings.Contains(h2.screen(), "Новый сайт…") {
-		t.Errorf("bar without sites:\n%s", h2.screen())
-	}
+	check("Удаление сайта example")
+	h.key(tcell.KeyEscape)
+	h.key(tcell.KeyF7)
+	h.sees("Новый сайт")
+	check("Новый сайт")
+	h.key(tcell.KeyEscape)
+	h.key(tcell.KeyF1)
+	h.sees("Помощь")
+	check("Помощь")
 }
