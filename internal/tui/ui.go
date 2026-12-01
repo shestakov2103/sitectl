@@ -5,6 +5,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -26,7 +27,8 @@ var tr = i18n.T
 var (
 	accent    = tcell.NewRGBColor(0x5f, 0xaf, 0xff)
 	muted     = tcell.NewRGBColor(0x80, 0x84, 0x96)
-	fieldBg   = tcell.NewRGBColor(0x30, 0x30, 0x3a)
+	fieldBg   = tcell.NewRGBColor(0x3a, 0x3c, 0x4c) // fields and inactive buttons, clearly lighter than a window
+	listBg    = tcell.NewRGBColor(0x2a, 0x2c, 0x38) // the open list of a drop-down
 	borderCol = tcell.NewRGBColor(0x58, 0x58, 0x68)
 	// dialogBg fills the windows: without it the main screen shows through them
 	dialogBg = tcell.NewRGBColor(0x1c, 0x1c, 0x24)
@@ -114,7 +116,8 @@ func New(ctx context.Context, a *app.App) *UI {
 
 	u.body = tview.NewFlex().AddItem(u.table, 0, 5, true).AddItem(u.card, 0, 6, false)
 	u.status = tview.NewTextView().SetDynamicColors(true)
-	u.keys = tview.NewTextView().SetDynamicColors(true).SetWrap(true).SetWordWrap(true)
+	u.keys = tview.NewTextView().SetDynamicColors(true).SetWrap(true).SetWordWrap(true).SetRegions(true)
+	u.keys.SetHighlightedFunc(u.clickKey)
 	u.keys.SetText(u.keyLine())
 
 	u.main = tview.NewFlex().SetDirection(tview.FlexRow).
@@ -122,7 +125,12 @@ func New(ctx context.Context, a *app.App) *UI {
 		AddItem(u.status, 1, 0, false).AddItem(u.keys, 1, 0, false)
 	u.pages = tview.NewPages().AddPage("main", u.main, true, true)
 
-	u.tv.SetRoot(u.pages, true).SetFocus(u.table)
+	// the mouse: rows of the table, items of menus, buttons and the keys at the bottom are clickable. A click on the
+	// card, the header or the keys gives the focus back to the table: the arrows keep moving between sites.
+	u.tv.SetRoot(u.pages, true).SetFocus(u.table).EnableMouse(true)
+	for _, p := range []*tview.TextView{u.card, u.keys, u.status, u.headerLeft, u.headerRight} {
+		p.SetFocusFunc(u.backToTable)
+	}
 	u.tv.SetInputCapture(u.capture)
 	u.tv.SetBeforeDrawFunc(func(s tcell.Screen) bool {
 		u.width, u.height = s.Size()
@@ -144,13 +152,40 @@ func New(ctx context.Context, a *app.App) *UI {
 	return u
 }
 
-// keyLine is the line of function keys at the bottom.
+// keyLine is the line of function keys at the bottom; each key is a region, a click on it acts like the key (the F
+// keys of a Mac need Fn, a click does not).
 func (u *UI) keyLine() string {
 	var b strings.Builder
-	for _, k := range fkeys {
-		b.WriteString(" [#5fafff::b]" + k.name + "[-::-] " + tr(k.label) + " ")
+	for i, k := range fkeys {
+		fmt.Fprintf(&b, `["k%d"] [#5fafff::b]%s[-::-] %s [""]`, i, k.name, tr(k.label))
 	}
 	return b.String()
+}
+
+// backToTable moves the focus to the table once the current event is handled, unless a window opened meanwhile.
+func (u *UI) backToTable() {
+	go u.tv.QueueUpdateDraw(func() {
+		if name, _ := u.pages.GetFrontPage(); name == "main" && len(u.stack) == 0 {
+			u.tv.SetFocus(u.table)
+		}
+	})
+}
+
+// clickKey runs the key clicked in the bottom line, when the list is in front and nothing runs.
+func (u *UI) clickKey(added, _, _ []string) {
+	if len(added) == 0 {
+		return
+	}
+	u.keys.Highlight() // the line does not stay highlighted
+	var i int
+	if _, err := fmt.Sscanf(added[0], "k%d", &i); err != nil || i < 0 || i >= len(fkeys) {
+		return
+	}
+	if name, _ := u.pages.GetFrontPage(); name != "main" || u.busy != "" {
+		return
+	}
+	u.flash("")
+	u.act(fkeys[i].action)
 }
 
 // fkeys are the function keys of the bottom line and what each does on the list.

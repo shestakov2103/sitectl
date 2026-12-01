@@ -219,3 +219,10 @@ func composeContainers(file string) ([]string, map[string]map[string]string, err
 	}
 	return names, labels, nil
 }
+
+// SetHook sets Hook safely while commands may run (the menu reads the simulation from its own goroutines).
+func (s *Sim) SetHook(h func(c run.Cmd) (string, error, bool)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Hook = h
+}

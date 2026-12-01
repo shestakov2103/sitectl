@@ -357,7 +357,7 @@ func TestDatabasesAndAccess(t *testing.T) {
 
 func TestLogs(t *testing.T) {
 	h := newHarness(t, "example.com")
-	h.sim.Hook = func(c run.Cmd) (string, error, bool) {
+	h.sim.SetHook(func(c run.Cmd) (string, error, bool) {
 		if c.Args[0] != "logs" {
 			return "", nil, false
 		}
@@ -365,7 +365,7 @@ func TestLogs(t *testing.T) {
 			`2026-12-01T10:00:00Z {"level":"info","ts":1,"logger":"http.log.access.log0","request":{"method":"GET","host":"example.com","uri":"/[x]"},"status":200,"duration":0.01}`+"\n"+
 				`2026-12-01T10:00:01Z {"level":"warn","ts":2,"logger":"http.handlers.php","msg":"PHP Warning:  oops"}`+"\n")
 		return "", nil, true
-	}
+	})
 	h.sees("example · example.com")
 	h.key(tcell.KeyF3)
 	h.sees("Логи example", "все", "200 GET example.com/[x]", "PHP Warning")
@@ -469,4 +469,88 @@ func TestDialogsAreOpaque(t *testing.T) {
 	h.key(tcell.KeyF1)
 	h.sees("Помощь")
 	check("Помощь")
+}
+
+// click presses the left mouse button on the first place the text is shown.
+func (h *harness) click(text string) {
+	h.t.Helper()
+	lines := strings.Split(h.screen(), "\n")
+	for y := len(lines) - 1; y >= 0; y-- {
+		if i := strings.Index(lines[y], text); i >= 0 {
+			x := len([]rune(lines[y][:i]))
+			h.scr.InjectMouse(x, y, tcell.Button1, tcell.ModNone)
+			time.Sleep(20 * time.Millisecond)
+			h.scr.InjectMouse(x, y, tcell.ButtonNone, tcell.ModNone)
+			// two clicks closer than half a second are a double click for tview
+			time.Sleep(600 * time.Millisecond)
+			return
+		}
+	}
+	h.t.Fatalf("no %q on the screen", text)
+}
+
+func TestMouse(t *testing.T) {
+	h := newHarness(t, "example.com", "shop.example.com")
+	h.sees("example · example.com")
+	// a row of the table
+	h.click("shop.example.com")
+	h.sees("shopexample · shop.example.com")
+	// a click on the card leaves the arrows to the table
+	h.click("Статус")
+	h.key(tcell.KeyUp)
+	h.sees("example · example.com")
+	// the keys at the bottom
+	h.click("F7 Новый")
+	h.sees("Новый сайт", "Создать")
+	// a click on a key under an open window does nothing
+	h.click("F8 Удалить")
+	if strings.Contains(h.screen(), "Удаление сайта") {
+		t.Error("a key under a window opened another one")
+	}
+	h.click("Отмена")
+	h.eventually("Отмена did not close the form", func() bool { return !strings.Contains(h.screen(), "Создать") })
+	h.click("F1 Помощь")
+	h.sees("F9  меню разделов")
+}
+
+func TestArrowsBetweenButtons(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	h.key(tcell.KeyF7)
+	h.keys("shop.example.com")
+	for i := 0; i < 4; i++ {
+		h.key(tcell.KeyTab) // Создать
+	}
+	h.key(tcell.KeyRight) // Отмена
+	h.key(tcell.KeyEnter)
+	h.eventually("Enter on Отмена did not close the form", func() bool { return !strings.Contains(h.screen(), "Создать") })
+	if _, err := os.Stat(h.app.Layout.SiteDir("shopexample")); err == nil {
+		t.Fatal("Отмена created the site")
+	}
+
+	h.key(tcell.KeyF7)
+	h.keys("shop.example.com")
+	for i := 0; i < 4; i++ {
+		h.key(tcell.KeyTab)
+	}
+	h.key(tcell.KeyLeft)  // wraps to Отмена
+	h.key(tcell.KeyRight) // back to Создать
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.eventually("Создать did not create the site", func() bool {
+		_, err := os.Stat(h.app.Layout.SiteDir("shopexample"))
+		return err == nil
+	})
+}
+
+func TestFocusMarks(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+	h.key(tcell.KeyF7)
+	h.sees("▸ Домен", "php ▾")
+	h.key(tcell.KeyTab)
+	h.sees("▸ Имя сайта")
+	if strings.Contains(h.screen(), "▸ Домен") {
+		t.Error("the mark stayed on the field without focus")
+	}
 }

@@ -128,8 +128,10 @@ type field struct {
 
 // showForm asks for several values at once; submit gets them after every check passed.
 func (u *UI) showForm(title, button string, fields []field, submit func(values []string)) {
-	form := tview.NewForm().SetFieldBackgroundColor(fieldBg).SetButtonBackgroundColor(accent).
-		SetButtonTextColor(tcell.ColorBlack).SetLabelColor(muted)
+	form := tview.NewForm().SetFieldBackgroundColor(fieldBg).SetFieldTextColor(tcell.ColorWhite).SetLabelColor(muted).
+		// the button with the focus is the accent one, the other is gray: Tab shows where it is
+		SetButtonStyle(tcell.StyleDefault.Background(fieldBg).Foreground(tcell.ColorWhite)).
+		SetButtonActivatedStyle(tcell.StyleDefault.Background(accent).Foreground(tcell.ColorBlack).Bold(true))
 	form.SetItemPadding(1)
 	form.SetBackgroundColor(dialogBg)
 	// the padding belongs to the parts that paint their background: a Flex leaves its own area unpainted
@@ -141,6 +143,7 @@ func (u *UI) showForm(title, button string, fields []field, submit func(values [
 		if w == 0 {
 			w = 36
 		}
+		label := "  " + f.label
 		switch {
 		case len(f.options) > 0:
 			idx := 0
@@ -149,12 +152,19 @@ func (u *UI) showForm(title, button string, fields []field, submit func(values [
 					idx = i
 				}
 			}
-			form.AddDropDown(f.label, f.options, idx, nil)
+			dd := tview.NewDropDown().SetLabel(label).SetOptions(f.options, nil).SetCurrentOption(idx).
+				// the field shows "php ▾"; in the open list the chosen option is the accent one
+				SetTextOptions(" ", " ", " ", " ▾ ", "").
+				SetListStyles(tcell.StyleDefault.Background(listBg).Foreground(tcell.ColorWhite),
+					tcell.StyleDefault.Background(accent).Foreground(tcell.ColorBlack)).
+				SetFocusedStyle(tcell.StyleDefault.Background(accent).Foreground(tcell.ColorBlack))
+			form.AddFormItem(dd)
 		case f.password:
-			form.AddPasswordField(f.label, f.value, w, '•', nil)
+			form.AddPasswordField(label, f.value, w, '•', nil)
 		default:
-			form.AddInputField(f.label, f.value, w, nil, nil)
+			form.AddInputField(label, f.value, w, nil, nil)
 		}
+		markFocus(form.GetFormItem(form.GetFormItemCount()-1), f.label)
 		width = max(width, len([]rune(f.label))+w+8)
 		if f.hint != "" {
 			if len(fields) == 1 {
@@ -204,12 +214,56 @@ func (u *UI) showForm(title, button string, fields []field, submit func(values [
 	})
 	form.AddButton(tr("tui.cancel"), u.pop)
 	form.SetCancelFunc(u.pop)
+	arrowsBetweenButtons(u, form)
 
 	box := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(form, 0, 1, true).AddItem(note, noteLines, 0, false)
 	box.SetBorder(true).SetTitle(" " + tview.Escape(title) + " ")
 	u.push(box, width+4, len(fields)*2+noteLines+7)
 	u.tv.SetFocus(form)
 	u.stack[len(u.stack)-1].focus = form
+}
+
+// arrowsBetweenButtons lets ←→ move between the buttons of a form, as Tab does.
+func arrowsBetweenButtons(u *UI, form *tview.Form) {
+	items, n := form.GetFormItemCount(), form.GetButtonCount()
+	for i := 0; i < n; i++ {
+		i := i
+		form.GetButton(i).SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
+			next := i
+			switch ev.Key() {
+			case tcell.KeyLeft:
+				next = (i - 1 + n) % n
+			case tcell.KeyRight:
+				next = (i + 1) % n
+			default:
+				return ev
+			}
+			form.SetFocus(items + next)
+			u.tv.SetFocus(form)
+			return nil
+		})
+	}
+}
+
+// markFocus puts "▸" and the accent color on the label of the field with the focus. The form sets the colors of
+// every field on each draw, so the mark is in the label text itself.
+func markFocus(item tview.FormItem, label string) {
+	type labeled interface {
+		SetFocusFunc(func()) *tview.Box
+		SetBlurFunc(func()) *tview.Box
+	}
+	set := func(text string) {
+		switch it := item.(type) {
+		case *tview.InputField:
+			it.SetLabel(text)
+		case *tview.DropDown:
+			it.SetLabel(text)
+		}
+	}
+	if it, ok := item.(labeled); ok {
+		it.SetFocusFunc(func() { set("[#5fafff::b]▸ " + tview.Escape(label) + "[-::-]") })
+		it.SetBlurFunc(func() { set("  " + tview.Escape(label)) })
+	}
 }
 
 // confirmWord asks to type a word before a dangerous action.
