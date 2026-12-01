@@ -205,8 +205,13 @@ func TestDatabaseIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// a hyphen: its databases are <base>_x__*, which a careless "<base>_%" grant of the short site would match
+	dashed, err := srv.app.AddSite(ctx, app.AddOptions{Domain: base + "-x.test", Slug: base + "-x", NoWWW: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	other := srv.addSite(randomSlug() + ".test")
-	for _, slug := range []string{short.Slug, long.Slug} {
+	for _, slug := range []string{short.Slug, long.Slug, dashed.Slug} {
 		srv.write(slug, "db.php", dbProbe)
 	}
 
@@ -219,11 +224,31 @@ func TestDatabaseIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dashedDB, err := srv.app.AddDatabase(ctx, dashed.Slug, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.ReplaceAll(dashed.Slug, "-", "_") + "__main"; dashedDB != want {
+		t.Errorf("database of %s: %s, want %s", dashed.Slug, dashedDB, want)
+	}
 	shortInfo, _ := srv.app.DatabaseInfo(ctx, short.Slug)
 	longInfo, _ := srv.app.DatabaseInfo(ctx, long.Slug)
+	dashedInfo, _ := srv.app.DatabaseInfo(ctx, dashed.Slug)
+	if dashedInfo.User != strings.ReplaceAll(dashed.Slug, "-", "_") {
+		t.Errorf("MySQL user of %s: %s", dashed.Slug, dashedInfo.User)
+	}
 
 	srv.creds(short.Slug, shortInfo, shortDB)
 	srv.creds(long.Slug, longInfo, longDB)
+	srv.creds(dashed.Slug, dashedInfo, dashedDB)
+	if out := srv.sql(dashed.Slug, "", "SELECT 1"); out != "1" {
+		t.Errorf("own database of %s: %s", dashed.Slug, out)
+	}
+	for _, c := range [][3]string{{short.Slug, dashedDB, dashed.Slug}, {dashed.Slug, shortDB, short.Slug}} {
+		if out := srv.sql(c[0], c[1], "SELECT 1"); !strings.HasPrefix(out, "ERR 1044") {
+			t.Errorf("site %s reached the database of %s: %s", c[0], c[2], out)
+		}
+	}
 
 	if out := srv.sql(short.Slug, "", "SELECT 1"); out != "1" {
 		t.Fatalf("own database: %s", out)
@@ -241,7 +266,7 @@ func TestDatabaseIsolation(t *testing.T) {
 	if _, err := srv.app.AddDatabase(ctx, short.Slug, "two"); err != nil {
 		t.Fatal(err)
 	}
-	if out := srv.sql(short.Slug, short.Slug+"_two", "SELECT 1"); out != "1" {
+	if out := srv.sql(short.Slug, short.Slug+"__two", "SELECT 1"); out != "1" {
 		t.Errorf("second own database: %s", out)
 	}
 

@@ -14,7 +14,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      DB_DATABASE: stim_main
+      DB_DATABASE: stim__main
       DB_HOST: mysql
       DB_PASSWORD: secret
       DB_PORT: "3306"

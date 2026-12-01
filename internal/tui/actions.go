@@ -277,7 +277,7 @@ func (u *UI) databases(slug string) {
 	}
 	items := []menuItem{{"a", tr("tui.db.add"), func() {
 		u.showForm(tr("tui.db.add_title", slug), tr("tui.db.add_button"), []field{{
-			label: tr("tui.db.name", slug), value: "main", width: 16,
+			label: tr("tui.db.name", naming.Database(slug, "")), value: "main", width: 16,
 			check: func(s string) string { return checkErr(naming.ValidateDBSuffix(s)) }}},
 			func(v []string) {
 				u.run(tr("tui.run.dbadd", slug), true, func(a *app.App) (string, error) {

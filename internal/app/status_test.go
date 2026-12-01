@@ -75,9 +75,9 @@ not json at all`
 func TestSiteInfo(t *testing.T) {
 	f := newFixture(t, true)
 	f.add(t, AddOptions{Domain: "stim.ru", Slug: "stim"})
-	f.app.MySQL = &sizesOnly{sizes: []mysql.Size{{Name: "stim_main", Bytes: 84 << 20}}}
+	f.app.MySQL = &sizesOnly{sizes: []mysql.Size{{Name: "stim__main", Bytes: 84 << 20}}}
 	s, _ := registry.LoadSite(f.app.Layout, f.cfg, "stim")
-	s.Database.Names = []string{"stim_main"}
+	s.Database.Names = []string{"stim__main"}
 	if err := registry.SaveSite(f.app.Layout, f.cfg, s); err != nil {
 		t.Fatal(err)
 	}

@@ -1,16 +1,21 @@
 package naming
 
-import "testing"
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func TestValidateSlug(t *testing.T) {
-	valid := []string{"stim", "s1", "stimtricotage", "abcdefghijklmnop"}
+	valid := []string{"stim", "s1", "stim-tricotage", "abcdefghijklmnop", "stim-tricotage", "a-b-c", "shop2-test"}
 	for _, s := range valid {
 		if err := ValidateSlug(s); err != nil {
 			t.Errorf("ValidateSlug(%q) = %v, want nil", s, err)
 		}
 	}
 
-	invalid := []string{"", "s", "1stim", "stim-tricotage", "stim_x", "Stim", "abcdefghijklmnopq", "mysql", "root"}
+	invalid := []string{"", "s", "1stim", "-stim", "stim-", "stim--tricotage", "stim_x", "stim.ru", "Stim",
+		"abcdefghijklmnopq", "stim-tricotage-shop", "mysql", "root", "www-data", "a-", "ст-им"}
 	for _, s := range invalid {
 		if err := ValidateSlug(s); err == nil {
 			t.Errorf("ValidateSlug(%q) = nil, want error", s)
@@ -20,14 +25,17 @@ func TestValidateSlug(t *testing.T) {
 
 func TestSuggestSlug(t *testing.T) {
 	tests := map[string]string{
-		"stim-tricotage.ru":              "stimtricotage",
+		"stim-tricotage.ru":              "stim-tricotage",
 		"www.example.ru":                 "example",
-		"new.stim-tricotage.ru":          "newstimtricotage",
-		"shop.example.co.uk":             "shopexampleco",
-		"123.ru":                         "site123",
-		"mail.ru":                        "mailsite",
+		"new.stim-tricotage.ru":          "new-stim-tricota",
+		"shop.example.co.uk":             "shop-example-co",
+		"my--shop.example.com":           "my-shop-example",
+		"123.ru":                         "site-123",
+		"mail.ru":                        "mail-site",
 		"Example.RU.":                    "example",
-		"very-long-domain-name-here.com": "verylongdomainna",
+		"very-long-domain-name-here.com": "very-long-domain",
+		"abcdefghijklmno-p.ru":           "abcdefghijklmno",
+		"xn--80ak6aa92e.com":             "xn-80ak6aa92e",
 	}
 	for domain, want := range tests {
 		got := SuggestSlug(domain)
@@ -41,17 +49,36 @@ func TestSuggestSlug(t *testing.T) {
 }
 
 func TestDatabaseNames(t *testing.T) {
-	if got := Database("stim", "main"); got != "stim_main" {
-		t.Errorf("Database = %q", got)
+	cases := []struct{ slug, user, db, pattern string }{
+		{"stim", "stim", "stim__main", `stim\_\_%`},
+		{"stim-tricotage", "stim_tricotage", "stim_tricotage__main", `stim\_tricotage\_\_%`},
 	}
-	if got, ok := DatabaseSuffix("stim", "stim_shop"); !ok || got != "shop" {
-		t.Errorf("DatabaseSuffix = %q, %v", got, ok)
+	for _, c := range cases {
+		if got := MySQLName(c.slug); got != c.user {
+			t.Errorf("MySQLName(%q) = %q", c.slug, got)
+		}
+		if got := Database(c.slug, "main"); got != c.db {
+			t.Errorf("Database(%q) = %q", c.slug, got)
+		}
+		if got := GrantPattern(c.slug); got != c.pattern {
+			t.Errorf("GrantPattern(%q) = %q", c.slug, got)
+		}
+		if got, ok := DatabaseSuffix(c.slug, c.db); !ok || got != "main" {
+			t.Errorf("DatabaseSuffix(%q, %q) = %q, %v", c.slug, c.db, got, ok)
+		}
 	}
-	if _, ok := DatabaseSuffix("stim", "stimx_shop"); ok {
-		t.Error("DatabaseSuffix matched a database of another site")
-	}
-	if got := GrantPattern("stim"); got != `stim\_%` {
-		t.Errorf("GrantPattern = %q", got)
+	// the databases of neighbours never belong to a site, in either direction
+	for _, c := range []struct{ slug, db string }{
+		{"stim", "stim_tricotage__main"}, {"stim", "stimx__shop"}, {"stim", "stim_shop"}, {"stim", "stim__"},
+		{"stim-tricotage", "stim__main"}, {"stim-tricotage", "stim_tricotage_x__main"},
+	} {
+		if _, ok := DatabaseSuffix(c.slug, c.db); ok {
+			t.Errorf("DatabaseSuffix(%q, %q) matched a database of another site", c.slug, c.db)
+		}
+		// "stim__" with an empty name can not be made (a name has at least one character) and is nobody else's
+		if c.db != "stim__" && likeMatch(GrantPattern(c.slug), c.db) {
+			t.Errorf("GrantPattern(%q) would give %q to the site", c.slug, c.db)
+		}
 	}
 	for _, s := range []string{"main", "shop2", "a"} {
 		if err := ValidateDBSuffix(s); err != nil {
@@ -63,6 +90,27 @@ func TestDatabaseNames(t *testing.T) {
 			t.Errorf("ValidateDBSuffix(%q) = nil, want error", s)
 		}
 	}
+}
+
+// likeMatch is MySQL LIKE as GRANT uses it: % any run, _ any character, \_ a "_".
+func likeMatch(pattern, s string) bool {
+	var re strings.Builder
+	re.WriteString("^")
+	for i := 0; i < len(pattern); i++ {
+		switch c := pattern[i]; {
+		case c == '\\' && i+1 < len(pattern):
+			i++
+			re.WriteString(regexp.QuoteMeta(string(pattern[i])))
+		case c == '%':
+			re.WriteString(".*")
+		case c == '_':
+			re.WriteString(".")
+		default:
+			re.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	re.WriteString("$")
+	return regexp.MustCompile(re.String()).MatchString(s)
 }
 
 func TestNormalizeDomain(t *testing.T) {

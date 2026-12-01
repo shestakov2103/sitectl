@@ -34,14 +34,14 @@ func TestAddDatabase(t *testing.T) {
 	s := f.add(t, AddOptions{Domain: "stim.ru", Slug: "stim"})
 
 	name, err := f.app.AddDatabase(ctx, "stim", "")
-	if err != nil || name != "stim_main" {
+	if err != nil || name != "stim__main" {
 		t.Fatalf("first database: %q %v", name, err)
 	}
 	pw := secrets(t, f, "stim")[registry.SecretDBPassword]
 	if len(pw) != dbPasswordLength || my.Users["stim"] != pw {
 		t.Errorf("user password: secrets %q, mysql %q", pw, my.Users["stim"])
 	}
-	if strings.Join(my.Grants["stim"], ",") != `stim\_%` {
+	if strings.Join(my.Grants["stim"], ",") != `stim\_\_%` {
 		t.Errorf("grants: %v", my.Grants["stim"])
 	}
 	if !f.sim.Attached(s.Network(), "mysql") {
@@ -55,7 +55,7 @@ func TestAddDatabase(t *testing.T) {
 		t.Error("a second database must keep the password")
 	}
 	saved, _ := registry.LoadSite(f.app.Layout, f.cfg, "stim")
-	if strings.Join(saved.Database.Names, ",") != "stim_main,stim_shop" {
+	if strings.Join(saved.Database.Names, ",") != "stim__main,stim__shop" {
 		t.Errorf("site.yaml: %v", saved.Database.Names)
 	}
 
@@ -64,7 +64,7 @@ func TestAddDatabase(t *testing.T) {
 			t.Errorf("database %q accepted", bad)
 		}
 	}
-	my.Databases["stim_orphan"] = ""
+	my.Databases["stim__orphan"] = ""
 	if _, err := f.app.AddDatabase(ctx, "stim", "orphan"); err == nil || !strings.Contains(err.Error(), "не записана") {
 		t.Errorf("a database left in MySQL must not be taken over silently: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestAddDatabaseWithEnvRecreates(t *testing.T) {
 	}
 	compose, _ := os.ReadFile(f.app.Layout.ComposeFile("laravel"))
 	pw := secrets(t, f, "laravel")[registry.SecretDBPassword]
-	if !strings.Contains(string(compose), "DB_DATABASE: laravel_main") || !strings.Contains(string(compose), "DB_PASSWORD: "+pw) {
+	if !strings.Contains(string(compose), "DB_DATABASE: laravel__main") || !strings.Contains(string(compose), "DB_PASSWORD: "+pw) {
 		t.Errorf("compose.yaml has no database variables:\n%s", compose)
 	}
 
@@ -126,17 +126,17 @@ func TestRemoveDatabase(t *testing.T) {
 	_, _ = f.app.AddDatabase(ctx, "stim", "main")
 	_, _ = f.app.AddDatabase(ctx, "stim", "shop")
 
-	if err := f.app.RemoveDatabase(ctx, "stim", "stim_shop"); err != nil {
+	if err := f.app.RemoveDatabase(ctx, "stim", "stim__shop"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := my.Databases["stim_shop"]; ok {
+	if _, ok := my.Databases["stim__shop"]; ok {
 		t.Error("database left")
 	}
 	if _, ok := my.Users["stim"]; !ok || !f.sim.Attached(s.Network(), "mysql") {
 		t.Error("the user and the network stay while the site has databases")
 	}
 
-	if err := f.app.RemoveDatabase(ctx, "stim", "stim_main"); err != nil {
+	if err := f.app.RemoveDatabase(ctx, "stim", "stim__main"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := my.Users["stim"]; ok {
@@ -149,7 +149,7 @@ func TestRemoveDatabase(t *testing.T) {
 		t.Error("mysql must leave the network of a site without databases")
 	}
 
-	if err := f.app.RemoveDatabase(ctx, "stim", "other_db"); err == nil {
+	if err := f.app.RemoveDatabase(ctx, "stim", "other__db"); err == nil {
 		t.Error("a database of another site must not be removed")
 	}
 }
@@ -162,7 +162,7 @@ func TestRemoveLastDatabaseTurnsEnvOff(t *testing.T) {
 	s.Database.Env = true
 	_ = registry.SaveSite(f.app.Layout, f.cfg, s)
 
-	if err := f.app.RemoveDatabase(ctx, "laravel", "laravel_main"); err != nil {
+	if err := f.app.RemoveDatabase(ctx, "laravel", "laravel__main"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := registry.LoadSite(f.app.Layout, f.cfg, "laravel")
@@ -193,7 +193,7 @@ func TestDatabaseInfo(t *testing.T) {
 	f, my := newDBFixture(t)
 	f.add(t, AddOptions{Domain: "stim.ru", Slug: "stim"})
 	_, _ = f.app.AddDatabase(ctx, "stim", "")
-	my.Databases["stim_main"] = "CREATE TABLE a;CREATE TABLE b;"
+	my.Databases["stim__main"] = "CREATE TABLE a;CREATE TABLE b;"
 
 	info, err := f.app.DatabaseInfo(ctx, "stim")
 	if err != nil {
@@ -214,7 +214,7 @@ func TestImportExport(t *testing.T) {
 	if err := os.WriteFile(dump, []byte("CREATE TABLE groups (id int);\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.app.ImportDatabase(ctx, "stim", "stim_main", dump); err != nil {
+	if err := f.app.ImportDatabase(ctx, "stim", "stim__main", dump); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(f.out.String(), "Загружено: 1 таблиц") {
@@ -222,17 +222,17 @@ func TestImportExport(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := f.app.ExportDatabase(ctx, "stim", "stim_main", &buf); err != nil || buf.String() != my.Databases["stim_main"] {
+	if err := f.app.ExportDatabase(ctx, "stim", "stim__main", &buf); err != nil || buf.String() != my.Databases["stim__main"] {
 		t.Errorf("export: %q %v", buf.String(), err)
 	}
 
-	if err := f.app.ImportDatabase(ctx, "stim", "other_main", dump); err == nil {
+	if err := f.app.ImportDatabase(ctx, "stim", "other__main", dump); err == nil {
 		t.Error("import into a database of another site")
 	}
-	if err := f.app.ExportDatabase(ctx, "stim", "other_main", &buf); err == nil {
+	if err := f.app.ExportDatabase(ctx, "stim", "other__main", &buf); err == nil {
 		t.Error("export of a database of another site")
 	}
-	if err := f.app.ImportDatabase(ctx, "stim", "stim_main", dump+".missing"); err == nil {
+	if err := f.app.ImportDatabase(ctx, "stim", "stim__main", dump+".missing"); err == nil {
 		t.Error("missing dump file")
 	}
 }
@@ -248,7 +248,7 @@ func TestMigratedSiteGrantsOneByOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a user of the old script gets exactly its databases, never a pattern
-	if g := strings.Join(my.Grants["stim_tricotage"], ","); g != "stim_shop" {
+	if g := strings.Join(my.Grants["stim_tricotage"], ","); g != "stim__shop" {
 		t.Errorf("grants: %v", my.Grants["stim_tricotage"])
 	}
 	for _, g := range my.Grants["stim_tricotage"] {
@@ -279,7 +279,7 @@ func TestSiteRemoveDropsDatabases(t *testing.T) {
 	if err := f.app.Remove(ctx, "stim"); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"stim_main", "stim_two"} {
+	for _, n := range []string{"stim__main", "stim__two"} {
 		if _, ok := my.Databases[n]; ok {
 			t.Errorf("%s left", n)
 		}
@@ -287,7 +287,7 @@ func TestSiteRemoveDropsDatabases(t *testing.T) {
 	if _, ok := my.Users["stim"]; ok {
 		t.Error("user left")
 	}
-	if _, ok := my.Databases["shop_main"]; !ok {
+	if _, ok := my.Databases["shop__main"]; !ok {
 		t.Error("the database of another site was removed")
 	}
 }
@@ -312,7 +312,7 @@ func TestMigratedSiteGrantsEachNewDatabase(t *testing.T) {
 	if _, err := f.app.AddDatabase(ctx, "stim", "blog"); err != nil {
 		t.Fatal(err)
 	}
-	if g := strings.Join(my.Grants["stim_tricotage"], ","); g != "stim_shop,stim_blog" {
+	if g := strings.Join(my.Grants["stim_tricotage"], ","); g != "stim__shop,stim__blog" {
 		t.Errorf("an existing explicit user gets each new database: %s", g)
 	}
 }

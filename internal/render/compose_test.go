@@ -71,7 +71,7 @@ domains:
       mode: serve
 php: {version: "8.3"}
 cron: {overlapping: true}
-database: {names: [stim_main], env: true}
+database: {names: [stim__main], env: true}
 env:
   PRICE: "cost $5"
 `
@@ -109,7 +109,7 @@ func TestComposePHP(t *testing.T) {
 	if env["SITECTL_WEBROOT"] != "/app" || env["SITECTL_CRON"] != "1" || env["SITECTL_CRON_OVERLAPPING"] != "1" {
 		t.Errorf("sitectl env: %v", env)
 	}
-	if env["DB_HOST"] != "mysql" || env["DB_DATABASE"] != "stim_main" || env["DB_USERNAME"] != "stim" || env["DB_PASSWORD"] != "secret" {
+	if env["DB_HOST"] != "mysql" || env["DB_DATABASE"] != "stim__main" || env["DB_USERNAME"] != "stim" || env["DB_PASSWORD"] != "secret" {
 		t.Errorf("database env: %v", env)
 	}
 	if env["PRICE"] != "cost $$5" {

@@ -23,7 +23,7 @@ cron:
   enabled: true
   overlapping: true
 database:
-  names: [stim_main]
+  names: [stim__main]
   env: true
 access:
   sftp: true
@@ -104,13 +104,13 @@ func TestValidateErrors(t *testing.T) {
 		"webroot escapes":   "slug: stim\ndomains: {primary: a.ru}\nwebroot: ../etc",
 		"webroot absolute":  "slug: stim\ndomains: {primary: a.ru}\nwebroot: /etc",
 		"bad memory":        "slug: stim\ndomains: {primary: a.ru}\nmemory: 1tb",
-		"foreign database":  "slug: stim\ndomains: {primary: a.ru}\ndatabase: {names: [shop_main]}",
+		"foreign database":  "slug: stim\ndomains: {primary: a.ru}\ndatabase: {names: [shop__main]}",
 		"db env without db": "slug: stim\ndomains: {primary: a.ru}\ndatabase: {env: true}",
 		"bad key":           "slug: stim\ndomains: {primary: a.ru}\naccess: {keys: ['hello']}",
 		"bad git url":       "slug: stim\ndomains: {primary: a.ru}\ngit: {url: 'ftp://x'}",
 		"reserved env":      "slug: stim\ndomains: {primary: a.ru}\nenv: {HOME: /root}",
 		"sitectl env":       "slug: stim\ndomains: {primary: a.ru}\nenv: {SITECTL_CRON: '0'}",
-		"db env conflict":   "slug: stim\ndomains: {primary: a.ru}\ndatabase: {names: [stim_main], env: true}\nenv: {DB_HOST: x}",
+		"db env conflict":   "slug: stim\ndomains: {primary: a.ru}\ndatabase: {names: [stim__main], env: true}\nenv: {DB_HOST: x}",
 		"site mail no host": "slug: stim\ndomains: {primary: a.ru}\nmail: {mode: site, port: 465, user: u@a.ru}",
 		"app without image": "slug: api\ntype: app\ndomains: {primary: a.ru}\napp: {port: 3000}",
 		"app block on php":  "slug: stim\ndomains: {primary: a.ru}\napp: {image: node, port: 3000}",
@@ -126,7 +126,7 @@ func TestValidateErrors(t *testing.T) {
 
 func TestValidateMigratedNames(t *testing.T) {
 	// a site moved from the old script keeps its database and user names
-	body := "version: 1\nslug: stimtricotage\ndomains: {primary: stim-tricotage.ru}\n" +
+	body := "version: 1\nslug: stim-tricotage\ndomains: {primary: stim-tricotage.ru}\n" +
 		"database: {user: stim_tricotage, names: [stim_tricotage]}\naccess: {user: stim-tricotage}\n"
 	if _, err := ParseSite([]byte(body), DefaultConfig()); err != nil {
 		t.Fatal(err)

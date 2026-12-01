@@ -90,7 +90,7 @@ func TestInitAndAdd(t *testing.T) {
 	}
 
 	out = e.must("site", "add", "stim-tricotage.ru")
-	for _, want := range []string{"Сайт stimtricotage работает", "Дальше: загрузите файлы в " + e.layout().WWWDir("stimtricotage")} {
+	for _, want := range []string{"Сайт stim-tricotage работает", "Дальше: загрузите файлы в " + e.layout().WWWDir("stim-tricotage")} {
 		if !strings.Contains(out, want) {
 			t.Errorf("add output has no %q:\n%s", want, out)
 		}

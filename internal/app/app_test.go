@@ -120,13 +120,13 @@ func TestAddSite(t *testing.T) {
 	s := f.add(t, AddOptions{Domain: "Stim-Tricotage.RU"})
 	l := f.app.Layout
 
-	if s.Slug != "stimtricotage" || s.Domains.Primary != "stim-tricotage.ru" || s.PHP.Version != "8.4" || s.Created != "2026-12-01" {
+	if s.Slug != "stim-tricotage" || s.Domains.Primary != "stim-tricotage.ru" || s.PHP.Version != "8.4" || s.Created != "2026-12-01" {
 		t.Errorf("site: %+v", s)
 	}
 	if len(s.Domains.Aliases) != 1 || s.Domains.Aliases[0].Host != "www.stim-tricotage.ru" || s.Domains.Aliases[0].Mode != registry.AliasRedirect {
 		t.Errorf("www alias: %+v", s.Domains.Aliases)
 	}
-	if _, err := f.users.Lookup("stimtricotage"); err != nil {
+	if _, err := f.users.Lookup("stim-tricotage"); err != nil {
 		t.Errorf("linux user: %v", err)
 	}
 	for path, mode := range map[string]os.FileMode{
@@ -140,16 +140,16 @@ func TestAddSite(t *testing.T) {
 	if err != nil || saved.Domains.Primary != "stim-tricotage.ru" {
 		t.Errorf("site.yaml: %+v %v", saved, err)
 	}
-	if !f.sim.Attached("sitectl-stimtricotage", "traefik") {
+	if !f.sim.Attached("sitectl-stim-tricotage", "traefik") {
 		t.Error("traefik is not attached to the network of the site")
 	}
-	if f.sim.Attached("sitectl-stimtricotage", "mysql") {
+	if f.sim.Attached("sitectl-stim-tricotage", "mysql") {
 		t.Error("mysql is attached to a site without databases")
 	}
-	if c := f.sim.Containers["stimtricotage"]; c == nil || c.Status != "running" {
+	if c := f.sim.Containers["stim-tricotage"]; c == nil || c.Status != "running" {
 		t.Errorf("container: %+v", c)
 	}
-	if !strings.Contains(f.out.String(), "Сайт stimtricotage работает") {
+	if !strings.Contains(f.out.String(), "Сайт stim-tricotage работает") {
 		t.Errorf("output: %s", f.out)
 	}
 }

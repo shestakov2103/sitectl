@@ -158,7 +158,7 @@ func (s *Site) validateDatabase() []error {
 		// names, it has database.user set explicitly
 		if s.Database.User == "" {
 			if _, ok := naming.DatabaseSuffix(s.Slug, name); !ok {
-				errs = append(errs, fmt.Errorf("database.names: %q, базы сайта называются %s_<имя>", name, s.Slug))
+				errs = append(errs, fmt.Errorf("database.names: %q, базы сайта называются %s", name, naming.Database(s.Slug, "<имя>")))
 			}
 		}
 	}

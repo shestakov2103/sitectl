@@ -22,7 +22,7 @@ func newDBCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "db",
 		Short: "Базы данных сайтов (MySQL)",
-		Long: "Базы сайта называются <сайт>_<имя>, у сайта один пользователь MySQL с доступом ко всем его базам. " +
+		Long: "Базы сайта называются <сайт>__<имя> (дефис в имени сайта становится _: stim-tricotage → stim_tricotage__main), у сайта один пользователь MySQL с доступом ко всем его базам. " +
 			"Из контейнера сайта MySQL доступен по имени mysql, порт 3306.",
 	}
 	cmd.AddCommand(newDBListCmd(), newDBAddCmd(), newDBRemoveCmd(), newDBPasswordCmd(), newDBInfoCmd(),
@@ -86,7 +86,7 @@ func newDBListCmd() *cobra.Command {
 func newDBAddCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "add <сайт> [имя]",
-		Short:   "Создать базу <сайт>_<имя> (по умолчанию <сайт>_main) и пользователя сайта",
+		Short:   "Создать базу <сайт>__<имя> (по умолчанию <сайт>__main) и пользователя сайта",
 		Example: "  sitectl db add example\n  sitectl db add example shop",
 		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {

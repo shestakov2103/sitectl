@@ -170,7 +170,7 @@ func (s *Site) DBUser() string {
 	if s.Database.User != "" {
 		return s.Database.User
 	}
-	return s.Slug
+	return naming.MySQLName(s.Slug)
 }
 
 // Network is the Docker network of the site.

@@ -103,7 +103,7 @@ func TestPlanMigrate(t *testing.T) {
 		t.Fatalf("plan: %+v", plan)
 	}
 	stim, shop := plan.Sites[0], plan.Sites[1]
-	if stim.Err != nil || stim.Slug != "stimtricotage" || !stim.Rules || !stim.Crontab || len(stim.Warnings) != 0 {
+	if stim.Err != nil || stim.Slug != "stim-tricotage" || !stim.Rules || !stim.Crontab || len(stim.Warnings) != 0 {
 		t.Errorf("stim: %+v", stim)
 	}
 	s := stim.Site
@@ -128,7 +128,7 @@ func TestPlanMigrate(t *testing.T) {
 	}
 
 	// a slug that is taken is an error of that site only
-	if err := os.MkdirAll(f.app.Layout.SiteDir("stimtricotage"), 0o755); err != nil {
+	if err := os.MkdirAll(f.app.Layout.SiteDir("stim-tricotage"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	plan, _ = f.app.PlanMigrate(ctx, MigrateOptions{})
@@ -171,25 +171,25 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// the site: renamed folder, its settings, the old file kept, rules and cron, the container of sitectl
-	if fileExists(filepath.Join(l.SitesDir, "stim-tricotage.ru")) || !fileExists(l.WWWDir("stimtricotage")+"/index.php") {
+	if fileExists(filepath.Join(l.SitesDir, "stim-tricotage.ru")) || !fileExists(l.WWWDir("stim-tricotage")+"/index.php") {
 		t.Error("the folder was not renamed")
 	}
-	if st, err := os.Stat(filepath.Join(l.SiteDir("stimtricotage"), "site.env.migrated")); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(filepath.Join(l.SiteDir("stim-tricotage"), "site.env.migrated")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("site.env.migrated: %v", err)
 	}
-	secrets, _ := registry.LoadSecrets(l.SecretsFile("stimtricotage"))
+	secrets, _ := registry.LoadSecrets(l.SecretsFile("stim-tricotage"))
 	if secrets[registry.SecretDBPassword] != "Old0Password0Of0Stim0Site000000" {
 		t.Errorf("secrets: %v", secrets)
 	}
-	rules, _ := os.ReadFile(l.WWWDir("stimtricotage") + "/.config/rules.caddy")
-	cron, _ := os.ReadFile(l.WWWDir("stimtricotage") + "/.config/crontab")
+	rules, _ := os.ReadFile(l.WWWDir("stim-tricotage") + "/.config/rules.caddy")
+	cron, _ := os.ReadFile(l.WWWDir("stim-tricotage") + "/.config/crontab")
 	if string(rules) != jsmartRules || string(cron) != crunzCrontab {
 		t.Errorf("rules %q cron %q", rules, cron)
 	}
-	if !f.sim.Ran("docker compose -f " + l.ComposeFile("stimtricotage") + " up") {
+	if !f.sim.Ran("docker compose -f " + l.ComposeFile("stim-tricotage") + " up") {
 		t.Error("the site was not started by sitectl")
 	}
-	compose, _ := os.ReadFile(l.ComposeFile("stimtricotage"))
+	compose, _ := os.ReadFile(l.ComposeFile("stim-tricotage"))
 	if !strings.Contains(string(compose), "sitectl-php:8.3") {
 		t.Errorf("PHP image:\n%s", compose)
 	}
@@ -201,13 +201,13 @@ func TestMigrate(t *testing.T) {
 	if err := os.MkdirAll(l.SSHKeysDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.app.SetAccess(ctx, "stimtricotage", AccessSFTP, true); err != nil {
+	if err := f.app.SetAccess(ctx, "stim-tricotage", AccessSFTP, true); err != nil {
 		t.Errorf("SFTP for an adopted user: %v", err)
 	}
-	if err := f.app.SetAccess(ctx, "testshop", AccessShell, true); err == nil || !strings.Contains(err.Error(), "shell на сервере") {
+	if err := f.app.SetAccess(ctx, "test-shop", AccessShell, true); err == nil || !strings.Contains(err.Error(), "shell на сервере") {
 		t.Errorf("SSH for a user outside the group: %v", err)
 	}
-	f.journalHas(t, "migrate: stim-tricotage.ru → stimtricotage")
+	f.journalHas(t, "migrate: stim-tricotage.ru → stim-tricotage")
 
 	// nothing is left to move
 	if _, err := f.app.PlanMigrate(ctx, MigrateOptions{}); err == nil {

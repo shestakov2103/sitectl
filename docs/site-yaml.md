@@ -38,7 +38,7 @@ cron:
 
 database:
   user: stim                    # пользователь MySQL; по умолчанию slug
-  names: [stim_main]            # базы сайта
+  names: [stim__main]           # базы сайта: <slug>__<имя>, дефис slug → _
   env: false                    # true — передать DB_HOST, DB_DATABASE, ... (первая база) в контейнер
 
 access:

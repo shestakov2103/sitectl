@@ -248,14 +248,14 @@ func TestSessionsSurviveRecreate(t *testing.T) {
 func TestDatabaseEnv(t *testing.T) {
 	t.Parallel()
 	s := newSite(t, siteOptions{
-		yaml:       "database: {names: [{{slug}}_main], env: true}\nenv: {APP_ENV: production, PRICE: \"cost $5\"}\n",
+		yaml:       "database: {names: [{{slug}}__main], env: true}\nenv: {APP_ENV: production, PRICE: \"cost $5\"}\n",
 		dbPassword: "p$ss",
 		files:      map[string]string{"index.php": `<?php foreach (["DB_HOST","DB_PORT","DB_DATABASE","DB_USERNAME","DB_PASSWORD","APP_ENV","PRICE"] as $k) echo $k, "=", getenv($k), "\n";`},
 	}).start()
 
 	_, body := s.get("/")
 	for _, want := range []string{
-		"DB_HOST=mysql", "DB_PORT=3306", "DB_DATABASE=" + s.slug + "_main", "DB_USERNAME=" + s.slug,
+		"DB_HOST=mysql", "DB_PORT=3306", "DB_DATABASE=" + s.slug + "__main", "DB_USERNAME=" + s.slug,
 		"DB_PASSWORD=p$ss", "APP_ENV=production", "PRICE=cost $5",
 	} {
 		if !strings.Contains(body, want+"\n") {

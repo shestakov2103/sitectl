@@ -201,7 +201,7 @@ var ruTUI = map[string]string{
 	"tui.db.add":            "Добавить базу…",
 	"tui.db.add_title":      "Новая база · %s",
 	"tui.db.add_button":     "Создать",
-	"tui.db.name":           "Имя: %s_",
+	"tui.db.name":           "Имя: %s",
 	"tui.db.remove":         "Удалить %s (%s)…",
 	"tui.db.remove_title":   "Удаление базы %s",
 	"tui.db.remove_warning": "База и все её данные будут удалены. Это не отменить.",

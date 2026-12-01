@@ -203,7 +203,7 @@ func TestMainScreen(t *testing.T) {
 	h.sees("example · example.com", "Статус", "работает 2 ч", "www.example.com → основной нет сертификата",
 		"PHP", "8.4", "Доступ", "SFTP выкл · shell выкл", "письма не уходят")
 	h.key(tcell.KeyDown)
-	h.sees("shopexample · shop.example.com")
+	h.sees("shop-example · shop.example.com")
 	if strings.Contains(h.screen(), "Midnight") {
 		t.Error("another product named on the screen")
 	}
@@ -330,9 +330,9 @@ func TestDatabasesAndAccess(t *testing.T) {
 	h.key(tcell.KeyTab)
 	h.key(tcell.KeyEnter)
 	h.idle()
-	h.sees("База example_main создана", "Логин", "Пароль")
+	h.sees("База example__main создана", "Логин", "Пароль")
 	h.key(tcell.KeyEnter)
-	if names := h.site("example").Database.Names; len(names) != 1 || names[0] != "example_main" {
+	if names := h.site("example").Database.Names; len(names) != 1 || names[0] != "example__main" {
 		t.Errorf("databases: %v", names)
 	}
 
@@ -494,7 +494,7 @@ func TestMouse(t *testing.T) {
 	h.sees("example · example.com")
 	// a row of the table
 	h.click("shop.example.com")
-	h.sees("shopexample · shop.example.com")
+	h.sees("shop-example · shop.example.com")
 	// a click on the card leaves the arrows to the table
 	h.click("Статус")
 	h.key(tcell.KeyUp)
@@ -524,7 +524,7 @@ func TestArrowsBetweenButtons(t *testing.T) {
 	h.key(tcell.KeyRight) // Отмена
 	h.key(tcell.KeyEnter)
 	h.eventually("Enter on Отмена did not close the form", func() bool { return !strings.Contains(h.screen(), "Создать") })
-	if _, err := os.Stat(h.app.Layout.SiteDir("shopexample")); err == nil {
+	if _, err := os.Stat(h.app.Layout.SiteDir("shop-example")); err == nil {
 		t.Fatal("Отмена created the site")
 	}
 
@@ -538,7 +538,7 @@ func TestArrowsBetweenButtons(t *testing.T) {
 	h.key(tcell.KeyEnter)
 	h.idle()
 	h.eventually("Создать did not create the site", func() bool {
-		_, err := os.Stat(h.app.Layout.SiteDir("shopexample"))
+		_, err := os.Stat(h.app.Layout.SiteDir("shop-example"))
 		return err == nil
 	})
 }

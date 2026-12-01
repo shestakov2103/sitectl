@@ -28,21 +28,21 @@ func TestDBCommands(t *testing.T) {
 		t.Errorf("no password line:\n%s", out)
 	}
 	for _, want := range []string{
-		"База stim_main создана", "DB_DATABASE=stim_main", "DB_USERNAME=stim", "DB_PASSWORD=" + pw,
-		"'database' => 'stim_main'", "'password' => '" + pw + "'",
+		"База stim__main создана", "DB_DATABASE=stim__main", "DB_USERNAME=stim", "DB_PASSWORD=" + pw,
+		"'database' => 'stim__main'", "'password' => '" + pw + "'",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("db add output has no %q:\n%s", want, out)
 		}
 	}
 	e.must("db", "add", "stim", "shop")
-	e.my.Databases["stim_shop"] = "CREATE TABLE a;"
+	e.my.Databases["stim__shop"] = "CREATE TABLE a;"
 
 	out = e.must("db", "list")
-	if !hasLine(out, "stim_main", "stim") || !hasLine(out, "stim_shop", " 1 ") {
+	if !hasLine(out, "stim__main", "stim") || !hasLine(out, "stim__shop", " 1 ") {
 		t.Errorf("list:\n%s", out)
 	}
-	if out := e.must("site", "show", "stim"); !strings.Contains(out, "stim_main, stim_shop") {
+	if out := e.must("site", "show", "stim"); !strings.Contains(out, "stim__main, stim__shop") {
 		t.Errorf("show must list the databases:\n%s", out)
 	}
 
@@ -51,16 +51,16 @@ func TestDBCommands(t *testing.T) {
 		t.Errorf("password:\n%s", out)
 	}
 
-	if _, err := e.sitectl("no\n", "db", "remove", "stim", "stim_shop"); err == nil {
+	if _, err := e.sitectl("no\n", "db", "remove", "stim", "stim__shop"); err == nil {
 		t.Error("remove without confirmation")
 	}
-	if _, ok := e.my.Databases["stim_shop"]; !ok {
+	if _, ok := e.my.Databases["stim__shop"]; !ok {
 		t.Fatal("cancelled remove dropped the database")
 	}
-	if out, err := e.sitectl("stim_shop\n", "db", "remove", "stim", "stim_shop"); err != nil || !strings.Contains(out, "sitectl db export stim stim_shop") {
+	if out, err := e.sitectl("stim__shop\n", "db", "remove", "stim", "stim__shop"); err != nil || !strings.Contains(out, "sitectl db export stim stim__shop") {
 		t.Errorf("remove: %v\n%s", err, out)
 	}
-	e.must("db", "remove", "stim", "stim_main", "--yes")
+	e.must("db", "remove", "stim", "stim__main", "--yes")
 	if len(e.my.Databases) != 0 || len(e.my.Users) != 0 {
 		t.Errorf("left: %v %v", e.my.Databases, e.my.Users)
 	}
@@ -78,13 +78,13 @@ func TestDBImportExport(t *testing.T) {
 	if err := os.WriteFile(dump, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := e.must("db", "import", "stim", "stim_main", dump); !strings.Contains(out, "Загружено: 1 таблиц") {
+	if out := e.must("db", "import", "stim", "stim__main", dump); !strings.Contains(out, "Загружено: 1 таблиц") {
 		t.Errorf("import: %s", out)
 	}
 
 	// gzip by the name, mode 600, no temporary files left
 	gzFile := filepath.Join(dir, "out.sql.gz")
-	if out := e.must("db", "export", "stim", "stim_main", gzFile); !strings.Contains(out, "Дамп stim_main: "+gzFile) {
+	if out := e.must("db", "export", "stim", "stim__main", gzFile); !strings.Contains(out, "Дамп stim__main: "+gzFile) {
 		t.Errorf("export: %s", out)
 	}
 	info, err := os.Stat(gzFile)
@@ -100,15 +100,15 @@ func TestDBImportExport(t *testing.T) {
 	}
 
 	plain := filepath.Join(dir, "out.sql")
-	e.must("db", "export", "stim", "stim_main", plain)
+	e.must("db", "export", "stim", "stim__main", plain)
 	if data, _ := os.ReadFile(plain); string(data) != content {
 		t.Errorf("plain dump: %q", data)
 	}
 
-	if _, err := e.sitectl("", "db", "export", "stim", "stim_main", plain); err == nil {
+	if _, err := e.sitectl("", "db", "export", "stim", "stim__main", plain); err == nil {
 		t.Error("an existing file must not be overwritten")
 	}
-	out := e.must("db", "export", "stim", "stim_main", "-")
+	out := e.must("db", "export", "stim", "stim__main", "-")
 	if out != content {
 		t.Errorf("stdout dump: %q", out)
 	}
@@ -120,7 +120,7 @@ func TestDBImportExport(t *testing.T) {
 		}
 	}
 
-	if _, err := e.sitectl("", "db", "export", "stim", "other_main", filepath.Join(dir, "x.sql")); err == nil {
+	if _, err := e.sitectl("", "db", "export", "stim", "other__main", filepath.Join(dir, "x.sql")); err == nil {
 		t.Error("export of a foreign database")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x.sql")); err == nil {
@@ -144,7 +144,7 @@ func TestSiteRemoveListsDatabases(t *testing.T) {
 	e.must("db", "add", "stim")
 
 	out, _ := e.sitectl("no\n", "site", "remove", "stim")
-	if !strings.Contains(out, "база stim_main со всеми данными") || !strings.Contains(out, "пользователь MySQL stim") {
+	if !strings.Contains(out, "база stim__main со всеми данными") || !strings.Contains(out, "пользователь MySQL stim") {
 		t.Errorf("the prompt must name the databases:\n%s", out)
 	}
 	e.must("site", "remove", "stim", "--yes")
