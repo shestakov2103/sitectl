@@ -16,10 +16,11 @@ ARG SUPERCRONIC_VERSION=v0.2.51
 ARG SUPERCRONIC_SHA1_AMD64=1692066e350a88ff4d7d6474fe3c7a6c41ec5e89
 ARG SUPERCRONIC_SHA1_ARM64=9d4c2000493215a1898502b2fc2dada3e8ea8c7a
 
-# tini: PID 1; git, unzip: composer and deploys; openssh-sftp-server: SFTP into the container; msmtp: mail()
+# tini: PID 1; git, openssh-client, unzip: composer and deploys (git over SSH with the deploy key);
+# openssh-sftp-server: SFTP into the container; msmtp: mail()
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
-		tini bash less curl ca-certificates git unzip openssh-sftp-server msmtp libcap2-bin \
+		tini bash less curl ca-certificates git openssh-client unzip openssh-sftp-server msmtp libcap2-bin \
 	&& rm -rf /var/lib/apt/lists/*
 
 RUN set -eu; \

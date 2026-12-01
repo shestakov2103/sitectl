@@ -218,23 +218,8 @@ func (a *App) apply(ctx context.Context, cfg *registry.Config, s *registry.Site)
 		return err
 	}
 
-	if s.Type == registry.TypePHP {
-		serverPassword := ""
-		if cfg.Mail != nil {
-			if data, err := os.ReadFile(a.Layout.SMTPPasswordFile()); err == nil {
-				serverPassword = strings.TrimSpace(string(data))
-			}
-		}
-		rc, err := render.Msmtprc(render.MailInput{
-			Site: s, Config: cfg,
-			SitePassword: secrets[registry.SecretSMTPPassword], ServerPassword: serverPassword,
-		})
-		if err != nil {
-			return err
-		}
-		if err := writeFile(a.Layout.MsmtpFile(s.Slug), rc, 0o640, 0, acc.GID); err != nil {
-			return err
-		}
+	if err := a.writeMsmtprc(cfg, s, acc, secrets); err != nil {
+		return err
 	}
 
 	www := a.Layout.WWWDir(s.Slug)
@@ -445,6 +430,9 @@ func (a *App) Remove(ctx context.Context, slug string) error {
 		return err
 	}
 	if err := os.RemoveAll(a.Layout.SiteDir(slug)); err != nil {
+		return err
+	}
+	if err := os.Remove(a.Layout.KeysFile(s.LinuxUser())); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	// a user given explicitly (a site moved from the old script) existed before the site and is kept

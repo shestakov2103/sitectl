@@ -311,15 +311,3 @@ func confirm(cmd *cobra.Command, warning, word string) error {
 	}
 	return nil
 }
-
-func humanBytes(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f ГБ", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f МБ", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f КБ", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d Б", n)
-}

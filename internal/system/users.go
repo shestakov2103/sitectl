@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/user"
 	"strconv"
+	"strings"
 
 	"github.com/shestakov2103/sitectl/internal/run"
 )
@@ -31,7 +32,23 @@ type Users interface {
 	// Create adds a system user without login and without a created home, member of UsersGroup.
 	Create(ctx context.Context, name, home string) (Account, error)
 	Remove(ctx context.Context, name string) error
+	// AllowLogin opens SSH for the user (a shell sshd can run the ForceCommand with) or closes it (no shell,
+	// password locked).
+	AllowLogin(ctx context.Context, name string, allow bool) error
+	// SetPassword sets the password of the user; it goes through stdin, never the command line.
+	SetPassword(ctx context.Context, name, password string) error
+	// Member reports whether the user is in UsersGroup: only members are sent into containers by sshd.
+	Member(name string) (bool, error)
+	// Adopt makes an existing user (made by the old "site" script) a site user: member of UsersGroup, login
+	// closed until access is turned on.
+	Adopt(ctx context.Context, name string) error
 }
+
+// Login shells of site users: sshd runs "sudo sitectl gate" through it; without access there is no shell at all.
+const (
+	ShellOpen   = "/bin/sh"
+	ShellClosed = "/usr/sbin/nologin"
+)
 
 // LinuxUsers is Users on a real server (useradd, userdel).
 type LinuxUsers struct {
@@ -83,11 +100,82 @@ func (u *LinuxUsers) Remove(ctx context.Context, name string) error {
 	return err
 }
 
+func (u *LinuxUsers) AllowLogin(ctx context.Context, name string, allow bool) error {
+	args := []string{"--shell", ShellClosed, "--lock", name}
+	if allow {
+		args = []string{"--shell", ShellOpen, name}
+	}
+	_, err := u.R.Run(ctx, run.Cmd{Name: "usermod", Args: args})
+	return err
+}
+
+func (u *LinuxUsers) SetPassword(ctx context.Context, name, password string) error {
+	if strings.ContainsAny(name+password, ":\n\r") {
+		return fmt.Errorf("пароль или имя содержат недопустимые символы")
+	}
+	_, err := u.R.Run(ctx, run.Cmd{Name: "chpasswd", Stdin: strings.NewReader(name + ":" + password + "\n")})
+	return err
+}
+
+func (u *LinuxUsers) Member(name string) (bool, error) {
+	usr, err := user.Lookup(name)
+	if err != nil {
+		return false, err
+	}
+	grp, err := user.LookupGroup(UsersGroup)
+	if err != nil {
+		var unknown user.UnknownGroupError
+		if errors.As(err, &unknown) {
+			return false, nil
+		}
+		return false, err
+	}
+	ids, err := usr.GroupIds()
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if id == grp.Gid {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (u *LinuxUsers) Adopt(ctx context.Context, name string) error {
+	if _, err := u.R.Run(ctx, run.Cmd{Name: "groupadd", Args: []string{"--force", "--system", UsersGroup}}); err != nil {
+		return err
+	}
+	_, err := u.R.Run(ctx, run.Cmd{Name: "usermod", Args: []string{"--append", "--groups", UsersGroup,
+		"--shell", ShellClosed, "--lock", name}})
+	return err
+}
+
 // StaticUsers maps every user to one uid and gid; it creates nothing. For tests and for trying sitectl on a
 // machine where it can not add users.
 type StaticUsers struct {
 	UID, GID int
 	Known    map[string]bool
+	// Login and Passwords record AllowLogin and SetPassword, for tests.
+	Login     map[string]bool
+	Passwords map[string]string
+	// Outsiders exist but are not in UsersGroup (users of the old script before Adopt).
+	Outsiders map[string]bool
+}
+
+func (u *StaticUsers) Member(name string) (bool, error) {
+	if _, err := u.Lookup(name); err != nil {
+		return false, err
+	}
+	return !u.Outsiders[name], nil
+}
+
+func (u *StaticUsers) Adopt(_ context.Context, name string) error {
+	if _, err := u.Lookup(name); err != nil {
+		return err
+	}
+	delete(u.Outsiders, name)
+	return nil
 }
 
 func (u *StaticUsers) Lookup(name string) (Account, error) {
@@ -107,5 +195,21 @@ func (u *StaticUsers) Create(_ context.Context, name, _ string) (Account, error)
 
 func (u *StaticUsers) Remove(_ context.Context, name string) error {
 	delete(u.Known, name)
+	return nil
+}
+
+func (u *StaticUsers) AllowLogin(_ context.Context, name string, allow bool) error {
+	if u.Login == nil {
+		u.Login = map[string]bool{}
+	}
+	u.Login[name] = allow
+	return nil
+}
+
+func (u *StaticUsers) SetPassword(_ context.Context, name, password string) error {
+	if u.Passwords == nil {
+		u.Passwords = map[string]string{}
+	}
+	u.Passwords[name] = password
 	return nil
 }

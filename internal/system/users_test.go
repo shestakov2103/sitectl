@@ -70,3 +70,41 @@ func TestStaticUsers(t *testing.T) {
 		t.Error("removed user is still there")
 	}
 }
+
+func TestLinuxUsersLogin(t *testing.T) {
+	f := &run.Fake{}
+	u := &LinuxUsers{R: f}
+	_ = u.AllowLogin(context.Background(), "stim", true)
+	_ = u.AllowLogin(context.Background(), "stim", false)
+	if f.Calls[0] != "usermod --shell /bin/sh stim" || f.Calls[1] != "usermod --shell /usr/sbin/nologin --lock stim" {
+		t.Errorf("calls: %v", f.Calls)
+	}
+}
+
+func TestLinuxUsersSetPassword(t *testing.T) {
+	f := &run.Fake{}
+	u := &LinuxUsers{R: f}
+	if err := u.SetPassword(context.Background(), "stim", "Secret123"); err != nil {
+		t.Fatal(err)
+	}
+	if f.Calls[0] != "chpasswd" || f.Stdin[0] != "stim:Secret123\n" {
+		t.Errorf("the password goes through stdin only: %v %v", f.Calls, f.Stdin)
+	}
+	for _, bad := range []string{"a\nroot:x", "a:b"} {
+		if err := u.SetPassword(context.Background(), "stim", bad); err == nil {
+			t.Errorf("password %q must be refused: it would set another user", bad)
+		}
+	}
+}
+
+func TestAdopt(t *testing.T) {
+	f := &run.Fake{}
+	u := &LinuxUsers{R: f}
+	if err := u.Adopt(context.Background(), "stim-tricotage"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.Ran("groupadd --force --system "+UsersGroup) ||
+		!f.Ran("usermod --append --groups "+UsersGroup+" --shell "+ShellClosed+" --lock stim-tricotage") {
+		t.Errorf("calls: %v", f.Calls)
+	}
+}

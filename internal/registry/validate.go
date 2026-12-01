@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shestakov2103/sitectl/internal/git"
 	"github.com/shestakov2103/sitectl/internal/naming"
 )
 
@@ -18,7 +19,6 @@ var (
 	mysqlUserRe  = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 	dockerNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 	envKeyRe     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	branchRe     = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	sshKeyRe     = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( .*)?$`)
 )
 
@@ -86,12 +86,11 @@ func (s *Site) Validate(cfg *Config) error {
 	errs = append(errs, s.validateAccess()...)
 
 	if s.Git != nil {
-		u := s.Git.URL
-		if !strings.HasPrefix(u, "git@") && !strings.HasPrefix(u, "ssh://") && !strings.HasPrefix(u, "https://") {
-			add("git.url: %q, нужен адрес git@..., ssh://... или https://...", u)
+		if _, err := git.CheckURL(s.Git.URL); err != nil {
+			add("git.url: %v", err)
 		}
-		if !branchRe.MatchString(s.Git.Branch) || strings.Contains(s.Git.Branch, "..") {
-			add("git.branch: %q", s.Git.Branch)
+		if err := git.CheckBranch(s.Git.Branch); err != nil {
+			add("git.branch: %v", err)
 		}
 	}
 
@@ -192,6 +191,9 @@ func (s *Site) validateMail() []error {
 		return []error{fmt.Errorf("mail.mode: %q, допустимо server, site, off", s.Mail.Mode)}
 	}
 }
+
+// Validate checks SMTP settings; field names the place in the file for the messages.
+func (m SMTP) Validate(field string) []error { return m.validate(field) }
 
 func (m SMTP) validate(field string) []error {
 	var errs []error

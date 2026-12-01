@@ -42,7 +42,7 @@ func TraefikConfig(cfg *registry.Config) ([]byte, error) {
 
 	conf := map[string]any{
 		"global": map[string]any{"checkNewVersion": false, "sendAnonymousUsage": false},
-		"log":    map[string]any{"level": "WARN"},
+		"log":    map[string]any{"level": "WARN", "format": "json"}, // sitectl reads the ACME errors (status)
 		"entryPoints": map[string]any{
 			"web": map[string]any{
 				"address": ":80",

@@ -125,3 +125,30 @@ func TestNetworks(t *testing.T) {
 		t.Error("a network in use must be an error")
 	}
 }
+
+func TestParseSize(t *testing.T) {
+	for in, want := range map[string]int64{"21.5MiB": 22544384, "1GiB": 1 << 30, "512kB": 512000, "0B": 0, " 2.5GB ": 2500000000, "x": 0} {
+		if got := ParseSize(in); got != want {
+			t.Errorf("%q: %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestStats(t *testing.T) {
+	f := (&run.Fake{}).On("docker stats --no-stream", `{"Name":"stim","CPUPerc":"12.50%","MemUsage":"210MiB / 1GiB"}`+"\n"+
+		`{"Name":"land","CPUPerc":"0.00%","MemUsage":"8MiB / 128MiB"}`+"\n", nil)
+	c := &Client{R: f}
+	st, err := c.Stats(context.Background(), "stim", "land")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["stim"].CPU != 12.5 || st["stim"].MemUsed != 210<<20 || st["land"].MemLimit != 128<<20 {
+		t.Errorf("%+v", st)
+	}
+	if !f.Ran("docker stats --no-stream --format {{json .}} stim land") {
+		t.Errorf("calls: %v", f.Calls)
+	}
+	if st, err := c.Stats(context.Background()); err != nil || len(st) != 0 || len(f.Calls) != 1 {
+		t.Error("no names must not call docker")
+	}
+}

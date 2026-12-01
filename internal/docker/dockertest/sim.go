@@ -27,6 +27,9 @@ type Sim struct {
 	FailRun string
 	// FailUp makes "compose up" fail with this output.
 	FailUp string
+	// Hook, when set, answers every docker command first; handled false falls through to the simulation.
+	// Tests of git and deploys run the real git and scripts here, on the host folders the command mounts.
+	Hook func(c run.Cmd) (out string, err error, handled bool)
 }
 
 // Container is a simulated container.
@@ -80,6 +83,11 @@ func (s *Sim) Run(_ context.Context, c run.Cmd) (string, error) {
 		return "", nil
 	}
 	a := c.Args
+	if s.Hook != nil {
+		if out, err, handled := s.Hook(c); handled {
+			return out, err
+		}
+	}
 
 	switch a[0] {
 	case "inspect":
@@ -168,6 +176,15 @@ func (s *Sim) Run(_ context.Context, c run.Cmd) (string, error) {
 			}
 			delete(s.Networks[network], container)
 		}
+		return "", nil
+
+	case "rm":
+		// docker rm --force <name>: a missing container is an error without --force only
+		name := a[len(a)-1]
+		if _, ok := s.Containers[name]; !ok && a[1] != "--force" && a[1] != "-f" {
+			return "", fail("Error: No such container: " + name)
+		}
+		delete(s.Containers, name)
 		return "", nil
 
 	case "run":

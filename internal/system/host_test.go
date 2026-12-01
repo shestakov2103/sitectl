@@ -328,3 +328,23 @@ func TestMemTotal(t *testing.T) {
 		t.Error("missing file must give 0")
 	}
 }
+
+func TestPrepareOnly(t *testing.T) {
+	f := &run.Fake{}
+	h := newHost(t, f)
+	h.write(t, "/etc/os-release", debian13)
+	h.Only = []string{"upgrades"}
+	if err := h.Prepare(bg); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Calls) != 0 {
+		t.Errorf("only upgrades: no commands, got %v", f.Calls)
+	}
+	if _, err := os.Stat(h.path("/etc/apt/apt.conf.d/20auto-upgrades")); err != nil {
+		t.Error("the chosen step did not run")
+	}
+	h.Only = []string{"nope"}
+	if err := h.Prepare(bg); err == nil {
+		t.Error("an unknown step must be an error")
+	}
+}

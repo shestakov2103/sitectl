@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -15,8 +16,8 @@ import (
 )
 
 // newHost builds the preparation of this machine; tests replace it.
-var newHost = func(out io.Writer, timezone string) hostPreparer {
-	return &system.Host{R: run.Exec{}, Out: out, Timezone: timezone}
+var newHost = func(out io.Writer, timezone string, only []string) hostPreparer {
+	return &system.Host{R: run.Exec{}, Out: out, Timezone: timezone, Only: only}
 }
 
 type hostPreparer interface {
@@ -26,6 +27,7 @@ type hostPreparer interface {
 func newInitCmd() *cobra.Command {
 	var opt app.StackOptions
 	var skipHost, skipStack bool
+	var only []string
 
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -52,7 +54,7 @@ func newInitCmd() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					if err := newHost(out, cfg.Timezone).Prepare(cmd.Context()); err != nil {
+					if err := newHost(out, cfg.Timezone, only).Prepare(cmd.Context()); err != nil {
 						return err
 					}
 				}
@@ -66,6 +68,7 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opt.Email, "email", "", "почта для Let's Encrypt (необязательно)")
 	cmd.Flags().BoolVar(&skipHost, "skip-host", false, "не трогать систему, только Traefik и MySQL")
 	cmd.Flags().BoolVar(&skipStack, "skip-stack", false, "только система, без Traefik и MySQL")
+	cmd.Flags().StringSliceVar(&only, "only", nil, "только эти шаги системы: "+strings.Join(system.StepNames, ", "))
 	_ = cmd.Flags().MarkHidden("skip-host")
 	_ = cmd.Flags().MarkHidden("skip-stack")
 	return cmd

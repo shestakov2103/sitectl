@@ -36,6 +36,10 @@ type App struct {
 	ReadyTimeout time.Duration
 	// Now is the clock, for tests.
 	Now func() time.Time
+	// CheckSMTP logs in to an SMTP server before its settings are saved; nil is the real check.
+	CheckSMTP MailCheck
+	// Sys runs programs of the host for the state of the server (fail2ban, apt); nil runs them for real.
+	Sys run.Runner
 }
 
 func (a *App) say(format string, args ...any) {
@@ -149,4 +153,23 @@ func marshalSite(s *registry.Site) ([]byte, error) {
 // errorOutput is the output kept in a failed command.
 func errorOutput(err error) string {
 	return run.Output(err)
+}
+
+// Files is "1 файл", "3 файла", "11 файлов".
+func Files(n int) string {
+	return fmt.Sprintf("%d %s", n, plural(n, "файл", "файла", "файлов"))
+}
+
+// plural picks the Russian form for n: one (1, 21), few (2–4, 22–24), many (0, 5–20, 25…).
+func plural(n int, one, few, many string) string {
+	n %= 100
+	switch {
+	case n >= 11 && n <= 14:
+		return many
+	case n%10 == 1:
+		return one
+	case n%10 >= 2 && n%10 <= 4:
+		return few
+	}
+	return many
 }

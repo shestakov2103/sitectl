@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -183,4 +185,79 @@ func (c *Client) Run(ctx context.Context, args ...string) (string, error) {
 func notFound(err error) bool {
 	out := strings.ToLower(run.Output(err))
 	return strings.Contains(out, "no such") || strings.Contains(out, "not found")
+}
+
+// Stream runs "docker <args>" with its standard output going to w as it comes (long scripts).
+func (c *Client) Stream(ctx context.Context, w io.Writer, args ...string) error {
+	_, err := c.R.Run(ctx, run.Cmd{Name: "docker", Args: args, Stdout: w})
+	return err
+}
+
+// Logs writes the log of a container to w, stdout and stderr together, each line with its time.
+func (c *Client) Logs(ctx context.Context, w io.Writer, name string, tail int, since string, follow bool) error {
+	args := []string{"logs", "--timestamps", "--tail", strconv.Itoa(tail)}
+	if since != "" {
+		args = append(args, "--since", since)
+	}
+	if follow {
+		args = append(args, "--follow")
+	}
+	args = append(args, name)
+	_, err := c.R.Run(ctx, run.Cmd{Name: "docker", Args: args, Stdout: w, Stderr: w})
+	if err != nil && ctx.Err() != nil {
+		return nil // stopped by the user (Ctrl+C on -f)
+	}
+	return err
+}
+
+// Stat is the use of resources by a running container.
+type Stat struct {
+	CPU      float64 // percent of one CPU
+	MemUsed  int64   // bytes
+	MemLimit int64   // bytes
+}
+
+// Stats returns the current use of resources of running containers; stopped ones are missing from the map.
+func (c *Client) Stats(ctx context.Context, names ...string) (map[string]Stat, error) {
+	if len(names) == 0 {
+		return map[string]Stat{}, nil
+	}
+	args := append([]string{"stats", "--no-stream", "--format", "{{json .}}"}, names...)
+	out, err := c.docker(ctx, args...)
+	if err != nil && strings.TrimSpace(out) == "" {
+		return nil, err
+	}
+	stats := map[string]Stat{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var row struct{ Name, CPUPerc, MemUsage string }
+		if json.Unmarshal([]byte(line), &row) != nil || row.Name == "" {
+			continue
+		}
+		used, limit, _ := strings.Cut(row.MemUsage, "/")
+		cpu, _ := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(row.CPUPerc), "%"), 64)
+		stats[row.Name] = Stat{CPU: cpu, MemUsed: ParseSize(used), MemLimit: ParseSize(limit)}
+	}
+	return stats, nil
+}
+
+// ParseSize reads sizes as docker prints them: "21.3MiB", "1GiB", "512kB", "0B".
+func ParseSize(s string) int64 {
+	s = strings.TrimSpace(s)
+	units := []struct {
+		suffix string
+		mult   float64
+	}{
+		{"KiB", 1 << 10}, {"MiB", 1 << 20}, {"GiB", 1 << 30}, {"TiB", 1 << 40},
+		{"kB", 1e3}, {"KB", 1e3}, {"MB", 1e6}, {"GB", 1e9}, {"TB", 1e12}, {"B", 1},
+	}
+	for _, u := range units {
+		if strings.HasSuffix(s, u.suffix) {
+			v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(s, u.suffix)), 64)
+			if err != nil {
+				return 0
+			}
+			return int64(v * u.mult)
+		}
+	}
+	return 0
 }

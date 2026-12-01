@@ -14,6 +14,8 @@ import (
 const (
 	SecretDBPassword   = "DB_PASSWORD"
 	SecretSMTPPassword = "SMTP_PASSWORD"
+	// SecretSSHPasswordSet is the date of the last SSH/SFTP password; the password itself is kept only as a hash.
+	SecretSSHPasswordSet = "SSH_PASSWORD_SET"
 )
 
 // Secrets is secrets.env of a site: KEY=VALUE lines, root only. Only sitectl writes it.
@@ -66,3 +68,6 @@ func (s Secrets) Save(file string) error {
 	}
 	return WriteFileAtomic(file, buf.Bytes(), 0o600)
 }
+
+// SystemMarker starts the files sitectl writes outside its own folders.
+const SystemMarker = "# sitectl:"

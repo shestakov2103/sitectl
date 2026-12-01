@@ -7,13 +7,26 @@
 
 Статус: в разработке, первая версия.
 
+## Установка
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shestakov2103/sitectl/main/scripts/install.sh | sh
+sitectl init --email admin@example.ru
+```
+
+Обновление: `sitectl self-update`, образы сайтов: `sitectl images pull --apply`.
+
 ## Что уже работает
+
+`sitectl` без аргументов открывает меню в терминале: список сайтов с карточкой (состояние, память, сертификаты, базы,
+cron, git, доступ, почта) и все действия на клавишах (`?` — список). То же доступно командами:
 
 ```bash
 sitectl init [--email admin@example.ru]   # система (Docker, firewall, fail2ban, swap, логи) + Traefik и MySQL
 sitectl site add stim-tricotage.ru       # пользователь, папка, сеть, контейнер; www → 301 на основной
 sitectl site list / show <сайт>
 sitectl site apply <сайт>|--all          # применить site.yaml и .config/ (с проверкой)
+sitectl site set <сайт> php=8.3 memory=2g cron=off   # или site edit <сайт> — site.yaml в редакторе
 sitectl site start|stop|restart <сайт>
 sitectl site remove <сайт>
 
@@ -23,9 +36,30 @@ sitectl db import <сайт> <база> dump.sql.gz
 sitectl db export <сайт> <база> [файл|-]
 sitectl db password <сайт>
 sitectl db remove <сайт> <база>
+sitectl access sftp on|off <сайт>         # SFTP внутрь контейнера сайта
+sitectl access shell on|off <сайт>        # shell в контейнере (composer, php, git)
+sitectl access password <сайт>           # пароль, показывается один раз
+sitectl access key add <сайт> ivan.pub   # или remove <сайт> <номер|комментарий>
+sitectl access show <сайт>
+
+sitectl git connect <сайт> git@github.com:owner/repo.git [--branch main]   # deploy key, проверка доступа
+sitectl git status|key|disconnect <сайт>
+sitectl deploy <сайт> [--discard | --stash-branch] [--attach]   # fetch, правки на сервере, ff-only, .config/deploy
+
+sitectl mail server [--host smtp.yandex.ru --user noreply@site.ru | --off]   # общий SMTP для PHP mail()
+sitectl mail set <сайт> [--host … | --server | --off]
+sitectl mail test <сайт> me@example.ru  # письмо через mail() изнутри контейнера
+
+sitectl status                           # сервер: память, диск, Traefik, MySQL, fail2ban; сайты: память, CPU
+sitectl logs <сайт> [-f] [--errors|--cron|--access|--mail] [--grep текст] [--since 1h]
+sitectl shell <сайт> [-- composer install]
+sitectl domain add <сайт> <домен> [--redirect] / remove / primary
+sitectl cron list <сайт>                 # задачи, следующий и последний запуск
+
+sitectl migrate [--dry-run] [--slug домен=имя]   # сайты старого скрипта site → sitectl
 ```
 
-Дальше по ТЗ: SFTP и shell, деплой из git, почта сервера, логи, TUI, перенос со старого `site`.
+Все пункты первой версии по ТЗ сделаны; дальше — переезд stim-tricotage.ru на новый сервер.
 
 ## Документация
 
@@ -47,7 +81,7 @@ make integration-fast   # то же без init в Debian (он нескольк
 ```
 
 Интеграционные тесты (`test/integration`) поднимают сайты из сгенерированного compose.yaml: PHP, статика, Node,
-Traefik с доменами и редиректами, cron, почта через SMTP (mailpit), SFTP внутрь контейнера, права и лимиты контейнера.
+Traefik с доменами и редиректами, cron, почта через SMTP (mailpit), SFTP внутрь контейнера, деплой из git-сервера по SSH, права и лимиты контейнера.
 Каждый тест работает в своей временной папке, сети и compose-проекте и убирает их за собой.
 
 Показать compose.yaml, который будет сгенерирован из site.yaml:

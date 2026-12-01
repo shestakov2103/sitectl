@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +27,8 @@ func newSiteCmd() *cobra.Command {
 		newSiteAddCmd(),
 		newSiteShowCmd(),
 		newSiteApplyCmd(),
+		newSiteSetCmd(),
+		newSiteEditCmd(),
 		newSiteSimpleCmd("start", "Включить сайт и запустить его", (*app.App).Start),
 		newSiteSimpleCmd("stop", "Выключить сайт (останется выключенным и после перезагрузки)", (*app.App).Stop),
 		newSiteSimpleCmd("restart", "Перезапустить сайт: заново прочитать php.ini, rules.caddy, crontab", (*app.App).Restart),
@@ -142,6 +145,9 @@ func newSiteShowCmd() *cobra.Command {
 					return st.Err
 				}
 				printSite(cmd.OutOrStdout(), a, st)
+				if info, err := a.SiteInfo(cmd.Context(), st.Slug); err == nil {
+					printSiteInfo(cmd.OutOrStdout(), info, time.Now())
+				}
 				return nil
 			}
 			return fmt.Errorf("сайта %s нет (sitectl site list)", args[0])
@@ -299,16 +305,6 @@ func kind(s *registry.Site) string {
 		return "app " + s.App.Image
 	}
 	return string(s.Type)
-}
-
-func stateName(state string) string {
-	return map[string]string{
-		"running":   "работает",
-		"stopped":   "остановлен",
-		"starting":  "запускается",
-		"unhealthy": "не отвечает",
-		"none":      "нет контейнера",
-	}[state]
 }
 
 // reason is the first problem of an error: the wrapped error without the file name, its first line.

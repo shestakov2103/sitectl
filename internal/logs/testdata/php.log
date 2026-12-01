@@ -1,0 +1,19 @@
+2026-12-01T15:12:50.100000000Z time="2026-12-01T15:12:50Z" level=warning msg="process reaping disabled, not pid 1"
+2026-12-01T15:12:50.100000000Z time="2026-12-01T15:12:50Z" level=info msg="read crontab: /app/.config/crontab"
+2026-12-01T15:12:50.384000000Z {"level":"info","ts":1796137970.384687,"msg":"maxprocs: Leaving GOMAXPROCS=8: CPU quota undefined"}
+2026-12-01T15:12:50.385000000Z {"level":"warn","ts":1796137970.4098403,"logger":"http","msg":"HTTP/2 skipped because it requires TLS","network":"tcp","addr":"127.0.0.1:8081"}
+2026-12-01T15:12:50.611000000Z {"level":"info","ts":1796137970.6115718,"logger":"frankenphp","msg":"FrankenPHP started 🐘","php_version":"8.4.28","total_threads":16}
+2026-12-01T15:12:51.000000000Z time="2026-12-01T15:12:51Z" level=info msg=starting iteration=0 job.command="echo cron-out; echo cron-err >&2" job.position=0 job.schedule="* * * * * * *"
+2026-12-01T15:12:51.001000000Z time="2026-12-01T15:12:51Z" level=info msg=cron-err channel=stderr iteration=0 job.command="echo cron-out; echo cron-err >&2" job.position=0 job.schedule="* * * * * * *"
+2026-12-01T15:12:51.002000000Z time="2026-12-01T15:12:51Z" level=info msg=cron-out channel=stdout iteration=0 job.command="echo cron-out; echo cron-err >&2" job.position=0 job.schedule="* * * * * * *"
+2026-12-01T15:12:51.003000000Z time="2026-12-01T15:12:51Z" level=info msg="job succeeded" iteration=0 job.command="echo cron-out; echo cron-err >&2" job.position=0 job.schedule="* * * * * * *"
+2026-12-01T15:12:52.000000000Z time="2026-12-01T15:12:52Z" level=error msg="error running command: exit status 1" iteration=0 job.command=false job.position=1 job.schedule="*/2 * * * * * *"
+2026-12-01T15:12:54.303000000Z {"level":"info","ts":1796137974.3035078,"logger":"http.handlers.php","msg":"custom error_log line","syslog_level":"notice"}
+2026-12-01T15:12:54.304000000Z {"level":"warn","ts":1796137974.3040884,"logger":"http.handlers.php","msg":"PHP Warning:  a warning here in /app/index.php on line 3","syslog_level":"warning"}
+2026-12-01T15:12:54.307000000Z {"level":"info","ts":1796137974.307502,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"::1","remote_port":"55616","client_ip":"203.0.113.7","proto":"HTTP/1.1","method":"GET","host":"stim.ru","uri":"/catalog?page=2","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.009625738,"size":2,"status":200}
+2026-12-01T15:12:54.423000000Z {"level":"error","ts":1796137974.4231467,"logger":"http.handlers.php","msg":"PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function() in /app/index.php:5\nStack trace:\n#0 {main}\n  thrown in /app/index.php on line 5","syslog_level":"err"}
+2026-12-01T15:12:54.431000000Z {"level":"error","ts":1796137974.4312007,"logger":"http.log.access.log0","msg":"handled request","request":{"client_ip":"203.0.113.7","method":"POST","host":"stim.ru","uri":"/order"},"duration":1.53,"size":0,"status":500}
+2026-12-01T15:12:55.100000000Z Dec 01 15:12:55 host=smtp.yandex.ru tls=on auth=on user=noreply@stim.ru from=noreply@stim.ru recipients=client@example.ru mailsize=420 smtpstatus=250 smtpmsg='250 2.0.0 Ok: queued as 3f2' exitcode=EX_OK
+2026-12-01T15:12:55.200000000Z Dec 01 15:12:55 host=127.0.0.1 tls=off auth=off from=a@b.ru recipients=x@y.ru errormsg='cannot connect to 127.0.0.1, port 1: Connection refused' exitcode=EX_TEMPFAIL
+2026-12-01T15:12:55.300000000Z msmtp: could not send mail (account default from /etc/msmtprc)
+2026-12-01T15:12:56.000000000Z hello from a script of the site

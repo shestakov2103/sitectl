@@ -27,7 +27,12 @@ type Host struct {
 	Root string
 	// Timezone of the server, e.g. Europe/Moscow.
 	Timezone string
+	// Only limits Prepare to these steps (StepNames); empty runs all.
+	Only []string
 }
+
+// StepNames are the steps of Prepare, in order, as "sitectl init --only" takes them.
+var StepNames = []string{"packages", "docker", "docker-logs", "swap", "timezone", "firewall", "fail2ban", "ssh", "upgrades"}
 
 // Marker is the first line of every file sitectl writes on the host; a file with it may be rewritten.
 const Marker = "# sitectl:"
@@ -59,19 +64,28 @@ func (h *Host) Prepare(ctx context.Context) error {
 	h.say("Система: %s", osInfo.Pretty)
 
 	steps := []struct {
-		name string
-		fn   func(context.Context) error
+		id, name string
+		fn       func(context.Context) error
 	}{
-		{"пакеты", h.Packages},
-		{"Docker", func(ctx context.Context) error { return h.Docker(ctx, osInfo) }},
-		{"логи Docker", h.DockerLogs},
-		{"swap", h.Swap},
-		{"часовой пояс", h.SetTimezone},
-		{"firewall", h.Firewall},
-		{"fail2ban", h.Fail2ban},
-		{"обновления безопасности", h.AutoUpgrades},
+		{"packages", "пакеты", h.Packages},
+		{"docker", "Docker", func(ctx context.Context) error { return h.Docker(ctx, osInfo) }},
+		{"docker-logs", "логи Docker", h.DockerLogs},
+		{"swap", "swap", h.Swap},
+		{"timezone", "часовой пояс", h.SetTimezone},
+		{"firewall", "firewall", h.Firewall},
+		{"fail2ban", "fail2ban", h.Fail2ban},
+		{"ssh", "SSH", h.SSHD},
+		{"upgrades", "обновления безопасности", h.AutoUpgrades},
+	}
+	for _, id := range h.Only {
+		if !slices.Contains(StepNames, id) {
+			return fmt.Errorf("шага %q нет, есть: %s", id, strings.Join(StepNames, ", "))
+		}
 	}
 	for _, s := range steps {
+		if len(h.Only) > 0 && !slices.Contains(h.Only, s.id) {
+			continue
+		}
 		if err := s.fn(ctx); err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
@@ -117,7 +131,7 @@ func (h *Host) OS() (OSInfo, error) {
 }
 
 // basePackages are installed by init: tools for Docker's repository, fail2ban, firewall, security updates.
-var basePackages = []string{"ca-certificates", "curl", "fail2ban", "nftables", "unattended-upgrades", "python3-systemd"}
+var basePackages = []string{"ca-certificates", "curl", "sudo", "fail2ban", "nftables", "unattended-upgrades", "python3-systemd"}
 
 // missingPackages returns the packages of the list that are not installed.
 func (h *Host) missingPackages(ctx context.Context, pkgs []string) []string {

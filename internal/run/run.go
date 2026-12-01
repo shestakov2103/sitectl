@@ -20,6 +20,8 @@ type Cmd struct {
 	Stdin io.Reader
 	// Stdout, when set, gets the standard output instead of the returned string (large dumps are streamed).
 	Stdout io.Writer
+	// Stderr, when set, gets the standard error as it comes instead of keeping it for the error (docker logs).
+	Stderr io.Writer
 	// Env is added to the environment of sitectl.
 	Env []string
 }
@@ -66,6 +68,9 @@ func (Exec) Run(ctx context.Context, c Cmd) (string, error) {
 		cmd.Stdout = c.Stdout
 	}
 	cmd.Stderr = &stderr
+	if c.Stderr != nil {
+		cmd.Stderr = c.Stderr
+	}
 
 	if err := cmd.Run(); err != nil {
 		return stdout.String(), &Error{Cmd: c.String(), Err: err, Output: stderr.String() + stdout.String()}

@@ -8,25 +8,29 @@ type Layout struct {
 	EtcDir   string // /etc/sitectl: config.yaml
 	LibDir   string // /var/lib/sitectl: MySQL root password, certificates, Traefik dynamic files
 	LogFile  string // /var/log/sitectl.log: journal of actions
+	// SSHKeysDir holds the SSH keys of site users, one file per user (sshd AuthorizedKeysFile).
+	SSHKeysDir string
 }
 
 // DefaultLayout is the layout of a real server.
 func DefaultLayout() Layout {
 	return Layout{
-		SitesDir: "/srv/sites",
-		EtcDir:   "/etc/sitectl",
-		LibDir:   "/var/lib/sitectl",
-		LogFile:  "/var/log/sitectl.log",
+		SitesDir:   "/srv/sites",
+		EtcDir:     "/etc/sitectl",
+		LibDir:     "/var/lib/sitectl",
+		LogFile:    "/var/log/sitectl.log",
+		SSHKeysDir: "/etc/ssh/sitectl/authorized_keys",
 	}
 }
 
 // LayoutAt is a layout with every folder under root, for tests and local experiments.
 func LayoutAt(root string) Layout {
 	return Layout{
-		SitesDir: filepath.Join(root, "srv/sites"),
-		EtcDir:   filepath.Join(root, "etc/sitectl"),
-		LibDir:   filepath.Join(root, "var/lib/sitectl"),
-		LogFile:  filepath.Join(root, "var/log/sitectl.log"),
+		SitesDir:   filepath.Join(root, "srv/sites"),
+		EtcDir:     filepath.Join(root, "etc/sitectl"),
+		LibDir:     filepath.Join(root, "var/lib/sitectl"),
+		LogFile:    filepath.Join(root, "var/log/sitectl.log"),
+		SSHKeysDir: filepath.Join(root, "etc/ssh/sitectl/authorized_keys"),
 	}
 }
 
@@ -58,3 +62,16 @@ func (l Layout) StackComposeFile() string { return filepath.Join(l.LibDir, "comp
 
 // TraefikConfigFile is the static configuration of Traefik.
 func (l Layout) TraefikConfigFile() string { return filepath.Join(l.LibDir, "traefik", "traefik.yml") }
+
+// KeysFile is the authorized_keys file of a site user.
+func (l Layout) KeysFile(user string) string { return filepath.Join(l.SSHKeysDir, user) }
+
+// DeployKeyFile is the private deploy key of a site, in its home (/home/site/.ssh/deploy_key in the container).
+func (l Layout) DeployKeyFile(slug string) string {
+	return filepath.Join(l.HomeDir(slug), ".ssh", "deploy_key")
+}
+
+// DeployLogFile is the journal of the deploys of a site: what changed and the output of .config/deploy.
+func (l Layout) DeployLogFile(slug string) string {
+	return filepath.Join(l.SiteDir(slug), "deploy.log")
+}

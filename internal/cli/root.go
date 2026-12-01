@@ -3,13 +3,21 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"github.com/shestakov2103/sitectl/internal/registry"
+	"github.com/shestakov2103/sitectl/internal/tui"
 )
+
+// runTUI opens the menu; tests replace it.
+var runTUI = tui.Run
 
 // env SITECTL_ROOT puts every sitectl folder under another root, for local experiments: SITECTL_ROOT=/tmp/srv.
 const rootEnv = "SITECTL_ROOT"
@@ -17,7 +25,10 @@ const rootEnv = "SITECTL_ROOT"
 // Execute runs the command line and returns the exit code.
 func Execute(version string) int {
 	root := newRoot(version)
-	if err := root.Execute(); err != nil {
+	// Ctrl+C stops what runs (logs -f, a deploy script) through the context, sitectl still reports and exits
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "Ошибка:", err)
 		return 1
 	}
@@ -31,6 +42,18 @@ func newRoot(version string) *cobra.Command {
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		// without a command: the menu on a terminal, the help otherwise
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !interactive() {
+				return cmd.Help()
+			}
+			a, err := newApp(io.Discard)
+			if err != nil {
+				return err
+			}
+			return runTUI(cmd.Context(), a)
+		},
 	}
 	root.SetVersionTemplate("sitectl {{.Version}}\n")
 	root.CompletionOptions.HiddenDefaultCmd = true
@@ -40,6 +63,19 @@ func newRoot(version string) *cobra.Command {
 		newInitCmd(),
 		newSiteCmd(),
 		newDBCmd(),
+		newAccessCmd(),
+		newGitCmd(),
+		newDeployCmd(),
+		newMailCmd(),
+		newLogsCmd(),
+		newStatusCmd(),
+		newShellCmd(),
+		newDomainCmd(),
+		newCronCmd(),
+		newSelfUpdateCmd(version),
+		newImagesCmd(),
+		newMigrateCmd(),
+		newGateCmd(),
 		newDebugCmd(),
 	)
 	return root
