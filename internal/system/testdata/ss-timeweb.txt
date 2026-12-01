@@ -1,0 +1,5 @@
+LISTEN 0      128          0.0.0.0:22    0.0.0.0:* users:(("sshd",pid=1109,fd=6))                                                                                                                                    
+LISTEN 0      4096   127.0.0.53%lo:53    0.0.0.0:* users:(("systemd-resolve",pid=4073,fd=16))                                                                                                                        
+LISTEN 0      128          0.0.0.0:10050 0.0.0.0:* users:(("zabbix_agentd",pid=725,fd=4),("zabbix_agentd",pid=724,fd=4),("zabbix_agentd",pid=723,fd=4),("zabbix_agentd",pid=722,fd=4),("zabbix_agentd",pid=708,fd=4))
+LISTEN 0      4096      127.0.0.54:53    0.0.0.0:* users:(("systemd-resolve",pid=4073,fd=18))                                                                                                                        
+LISTEN 0      128             [::]:22       [::]:* users:(("sshd",pid=1109,fd=7))                                                                                                                                    

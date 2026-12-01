@@ -13,6 +13,12 @@ type Config struct {
 	Traefik   Traefik   `yaml:"traefik"`
 	Mail      *SMTP     `yaml:"mail,omitempty"`
 	Stack     Stack     `yaml:"stack,omitempty"`
+	Firewall  Firewall  `yaml:"firewall,omitempty"`
+}
+
+// Firewall: incoming TCP ports opened besides SSH, 80 and 443 (e.g. 10050 for the monitoring agent of the hosting).
+type Firewall struct {
+	Allow []int `yaml:"allow,omitempty"`
 }
 
 type PHPConfig struct {

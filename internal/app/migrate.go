@@ -100,8 +100,8 @@ type MigrateSite struct {
 type MigratePlan struct {
 	Stack     bool   // the old Traefik and MySQL are replaced by the ones of sitectl, with the same data
 	OldVolume string // the volume with the MySQL data of the old script
-	Sites    []MigrateSite
-	Warnings []string
+	Sites     []MigrateSite
+	Warnings  []string
 }
 
 // MigrateOptions: slugs chosen by hand for some domains.

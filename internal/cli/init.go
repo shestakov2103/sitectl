@@ -11,13 +11,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shestakov2103/sitectl/internal/app"
+	"github.com/shestakov2103/sitectl/internal/registry"
 	"github.com/shestakov2103/sitectl/internal/run"
 	"github.com/shestakov2103/sitectl/internal/system"
 )
 
 // newHost builds the preparation of this machine; tests replace it.
-var newHost = func(out io.Writer, timezone string, only []string) hostPreparer {
-	return &system.Host{R: run.Exec{}, Out: out, Timezone: timezone, Only: only}
+var newHost = func(out io.Writer, cfg *registry.Config, only []string) hostPreparer {
+	return &system.Host{R: run.Exec{}, Out: out, Timezone: cfg.Timezone, Only: only, AllowPorts: cfg.Firewall.Allow}
 }
 
 type hostPreparer interface {
@@ -54,7 +55,7 @@ func newInitCmd() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					if err := newHost(out, cfg.Timezone, only).Prepare(cmd.Context()); err != nil {
+					if err := newHost(out, cfg, only).Prepare(cmd.Context()); err != nil {
 						return err
 					}
 				}

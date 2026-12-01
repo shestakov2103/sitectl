@@ -183,6 +183,8 @@ mysql:
   buffer_pool: 512M
 traefik:
   image: traefik:v3.8.0
+firewall:
+  allow: [10050]            # TCP-порты кроме SSH, 80, 443: например агент мониторинга хостинга (Timeweb)
 mail:                       # общий SMTP для сайтов с mail.mode: server; пароль — /var/lib/sitectl/smtp_password
   host: smtp.yandex.ru
   port: 465

@@ -29,6 +29,8 @@ type Host struct {
 	Timezone string
 	// Only limits Prepare to these steps (StepNames); empty runs all.
 	Only []string
+	// AllowPorts are TCP ports opened besides SSH, 80 and 443 (config.yaml firewall.allow).
+	AllowPorts []int
 }
 
 // StepNames are the steps of Prepare, in order, as "sitectl init --only" takes them.
@@ -342,7 +344,9 @@ func (h *Host) Firewall(ctx context.Context) error {
 		}
 	}
 
-	conf := nftablesConf(h.SSHPorts(ctx))
+	ssh := h.SSHPorts(ctx)
+	h.warnClosedPorts(ctx, append(append([]int{80, 443}, ssh...), h.AllowPorts...))
+	conf := nftablesConf(ssh, h.AllowPorts)
 	if old, err := os.ReadFile(file); err == nil && string(old) == conf {
 		h.say("Firewall: настроен.")
 		return nil
@@ -368,11 +372,54 @@ func (h *Host) Firewall(ctx context.Context) error {
 			return err
 		}
 	}
-	h.say("Firewall: открыты SSH (%s), 80, 443.", joinInts(h.SSHPorts(ctx)))
+	extra := ""
+	if len(h.AllowPorts) > 0 {
+		extra = ", " + joinInts(h.AllowPorts)
+	}
+	h.say("Firewall: открыты SSH (%s), 80, 443%s.", joinInts(ssh), extra)
 	return nil
 }
 
-func nftablesConf(sshPorts []int) string {
+// warnClosedPorts names the services that listen on all addresses and that the firewall will close, so a monitoring
+// agent of the hosting or the like does not go silent unnoticed. Ports published by Docker are not affected.
+func (h *Host) warnClosedPorts(ctx context.Context, open []int) {
+	out, err := h.run(ctx, "ss", "-ltnpH")
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 || strings.Contains(line, "docker-proxy") {
+			continue
+		}
+		local := f[3]
+		i := strings.LastIndex(local, ":")
+		if i < 0 {
+			continue
+		}
+		addr, port := local[:i], local[i+1:]
+		if !(addr == "0.0.0.0" || addr == "*" || addr == "[::]") {
+			continue // only on localhost: not reachable from outside anyway
+		}
+		p, err := strconv.Atoi(port)
+		if err != nil || slices.Contains(open, p) {
+			continue
+		}
+		who := ""
+		if m := procRe.FindStringSubmatch(line); m != nil {
+			who = " (" + m[1] + ")"
+		}
+		h.say("Firewall: порт %d%s слушает снаружи и будет закрыт. Если он нужен — firewall.allow: [%d] в /etc/sitectl/config.yaml и sitectl init.", p, who, p)
+	}
+}
+
+var procRe = regexp.MustCompile(`users:\(\("([^"]+)"`)
+
+func nftablesConf(sshPorts, allow []int) string {
+	ports := joinInts(sshPorts) + ", 80, 443"
+	if len(allow) > 0 {
+		ports += ", " + joinInts(allow)
+	}
 	return "#!/usr/sbin/nft -f\n" + Marker + ` firewall of the server, written by sitectl init.
 # Incoming: SSH, HTTP, HTTPS. Docker keeps its own tables; this file replaces only "inet sitectl" and never
 # flushes the whole ruleset.
@@ -392,7 +439,7 @@ table inet sitectl {
 		# containers talk to the host through Docker bridges
 		iifname { "docker0", "br-*" } accept
 
-		tcp dport { ` + joinInts(sshPorts) + `, 80, 443 } accept
+		tcp dport { ` + ports + ` } accept
 	}
 }
 `

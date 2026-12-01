@@ -348,3 +348,34 @@ func TestPrepareOnly(t *testing.T) {
 		t.Error("an unknown step must be an error")
 	}
 }
+
+func TestFirewallAllowAndWarn(t *testing.T) {
+	// ss of a fresh Timeweb server: sshd, the resolver on localhost, the monitoring agent of the hosting
+	ss, err := os.ReadFile("testdata/ss-timeweb.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := (&run.Fake{}).On("sshd -T", "port 22\n", nil).Fail("ufw", "not found").On("ss -ltnpH", string(ss), nil)
+	h := newHost(t, f)
+	var out strings.Builder
+	h.Out = &out
+	if err := h.Firewall(bg); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, "порт 10050 (zabbix_agentd)") || strings.Contains(got, "порт 53") ||
+		strings.Contains(got, "порт 22 ") {
+		t.Errorf("warnings:\n%s", got)
+	}
+
+	h.AllowPorts = []int{10050}
+	out.Reset()
+	if err := h.Firewall(bg); err != nil {
+		t.Fatal(err)
+	}
+	if conf := h.read(t, "/etc/nftables.conf"); !strings.Contains(conf, "tcp dport { 22, 80, 443, 10050 } accept") {
+		t.Errorf("nftables.conf:\n%s", conf)
+	}
+	if got := out.String(); strings.Contains(got, "будет закрыт") || !strings.Contains(got, "443, 10050") {
+		t.Errorf("output:\n%s", got)
+	}
+}

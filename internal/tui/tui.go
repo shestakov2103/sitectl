@@ -275,5 +275,6 @@ func plural(n int, one, few, many string) string {
 	return many
 }
 
-func count(n int, one, few, many string) string { return fmt.Sprintf("%d %s", n, plural(n, one, few, many)) }
-
+func count(n int, one, few, many string) string {
+	return fmt.Sprintf("%d %s", n, plural(n, one, few, many))
+}

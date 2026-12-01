@@ -256,6 +256,11 @@ func (c *Config) Validate() error {
 			errs = append(errs, fmt.Errorf("%s: %q", field, name))
 		}
 	}
+	for _, port := range c.Firewall.Allow {
+		if port < 1 || port > 65535 {
+			errs = append(errs, fmt.Errorf("firewall.allow: порт %d", port))
+		}
+	}
 	if c.Mail != nil {
 		errs = append(errs, c.Mail.validate("mail")...)
 	}
