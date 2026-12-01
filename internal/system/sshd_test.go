@@ -18,7 +18,6 @@ func TestSSHD(t *testing.T) {
 	}
 	conf := h.read(t, sshdDropIn)
 	for _, want := range []string{
-		"PermitRootLogin prohibit-password",
 		"Match Group sitectl-users",
 		"ForceCommand sudo -n /usr/local/bin/sitectl gate",
 		"AuthorizedKeysFile /etc/ssh/sitectl/authorized_keys/%u",
@@ -33,8 +32,12 @@ func TestSSHD(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimSpace(conf), "Match all") {
 		t.Errorf("the block must be closed with Match all:\n%s", conf)
 	}
-	if strings.Index(conf, "PermitRootLogin") > strings.Index(conf, "Match Group") {
-		t.Error("PermitRootLogin must be global, before Match")
+	// nothing outside the block of site users: root and the others log in as the admin set it
+	before := conf[:strings.Index(conf, "Match Group")]
+	for _, line := range strings.Split(before, "\n") {
+		if l := strings.TrimSpace(line); l != "" && !strings.HasPrefix(l, "#") {
+			t.Errorf("a global sshd setting %q: root login must not be touched", l)
+		}
 	}
 
 	sudoers := h.read(t, sudoersFile)
@@ -58,24 +61,27 @@ func TestSSHD(t *testing.T) {
 	}
 }
 
-func TestSSHDKeepsRootPasswordWithoutKey(t *testing.T) {
-	var out strings.Builder
-	h := newHost(t, &run.Fake{})
-	h.Out = &out
-	if err := h.SSHD(bg); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(h.read(t, sshdDropIn), "PermitRootLogin") {
-		t.Error("without a key of root its password login must stay, or the server is lost")
-	}
-	if !strings.Contains(out.String(), "вход root по паролю оставлен") {
-		t.Errorf("the admin must be told: %s", out.String())
-	}
-
-	h.write(t, "/root/.ssh/authorized_keys", "\n# only comments\n")
-	_ = h.SSHD(bg)
-	if strings.Contains(h.read(t, sshdDropIn), "PermitRootLogin") {
-		t.Error("a file with only comments is no key")
+// The login of root is never touched, with or without keys: the admin decides how to log in to the server.
+func TestSSHDNeverTouchesRootLogin(t *testing.T) {
+	for _, keys := range []string{"", "ssh-ed25519 AAAA admin@mac\n", "\n# only comments\n"} {
+		var out strings.Builder
+		h := newHost(t, &run.Fake{})
+		h.Out = &out
+		if keys != "" {
+			h.write(t, "/root/.ssh/authorized_keys", keys)
+		}
+		if err := h.SSHD(bg); err != nil {
+			t.Fatal(err)
+		}
+		conf := h.read(t, sshdDropIn)
+		for _, word := range []string{"PermitRootLogin", "PasswordAuthentication yes\nMatch", "Port "} {
+			if strings.Contains(conf[:strings.Index(conf, "Match Group")], word) {
+				t.Errorf("keys %q: the config touches %q:\n%s", keys, word, conf)
+			}
+		}
+		if !strings.Contains(out.String(), "вход root и остальных не менялся") {
+			t.Errorf("keys %q: output %q", keys, out.String())
+		}
 	}
 }
 

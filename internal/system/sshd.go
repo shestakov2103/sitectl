@@ -1,7 +1,6 @@
 package system
 
 import (
-	"bufio"
 	"context"
 	"os"
 	"strings"
@@ -18,17 +17,11 @@ const (
 )
 
 // SSHD sends the users of sites into the containers of their sites: sshd runs "sudo sitectl gate" for them
-// instead of any command (docs/security.md). Root may log in only with a key, but only when root has a key;
-// otherwise the setting is left as it is, so nobody loses access to the server.
+// instead of any command (docs/security.md). Nothing else of sshd is touched: how root and the other users of the
+// server log in (password, keys, port) stays as the administrator set it.
 func (h *Host) SSHD(ctx context.Context) error {
 	if err := os.MkdirAll(h.path(AuthorizedKeysDir), 0o755); err != nil {
 		return err
-	}
-
-	rootKeys := h.rootHasKeys()
-	if !rootKeys {
-		h.say("SSH: у root нет ключа в /root/.ssh/authorized_keys — вход root по паролю оставлен. " +
-			"Добавьте ключ и запустите sitectl init ещё раз, чтобы закрыть его.")
 	}
 
 	sudoers := sudoersConf()
@@ -48,7 +41,7 @@ func (h *Host) SSHD(ctx context.Context) error {
 		}
 	}
 
-	conf := sshdConf(rootKeys)
+	conf := sshdConf()
 	confPath := h.path(sshdDropIn)
 	old, readErr := os.ReadFile(confPath)
 	if readErr == nil && string(old) == conf {
@@ -73,37 +66,14 @@ func (h *Host) SSHD(ctx context.Context) error {
 			return err
 		}
 	}
-	if rootKeys {
-		h.say("SSH: пользователи сайтов попадают в контейнер своего сайта; root входит только по ключу.")
-	} else {
-		h.say("SSH: пользователи сайтов попадают в контейнер своего сайта.")
-	}
+	h.say("SSH: пользователи сайтов попадают в контейнер своего сайта; вход root и остальных не менялся.")
 	return nil
 }
 
-// rootHasKeys reports whether root has at least one key to log in with.
-func (h *Host) rootHasKeys() bool {
-	f, err := os.Open(h.path("/root/.ssh/authorized_keys"))
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line != "" && !strings.HasPrefix(line, "#") {
-			return true
-		}
-	}
-	return false
-}
-
-func sshdConf(rootKeys bool) string {
+func sshdConf() string {
 	var b strings.Builder
-	b.WriteString(Marker + " SSH access of site users, written by sitectl init. Do not edit: sitectl rewrites it.\n\n")
-	if rootKeys {
-		b.WriteString("# root has a key: no password logins for root\nPermitRootLogin prohibit-password\n\n")
-	}
+	b.WriteString(Marker + " SSH access of site users, written by sitectl init. Do not edit: sitectl rewrites it.\n" +
+		"# Only the users of sites (the group below) are concerned; root and the others log in as before.\n\n")
 	b.WriteString(`# users of sites get SFTP or a shell inside the container of their site, nothing on this host
 Match Group ` + UsersGroup + `
 	ForceCommand sudo -n ` + Binary + ` gate

@@ -60,9 +60,17 @@ func newSSHBox(t *testing.T, srv *server) *sshBox {
 
 	b.root("apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends " +
 		"openssh-server sudo docker-cli >/dev/null")
+	// root has a key: this is where sitectl used to close the password of root; the login of root is never touched
+	b.root("mkdir -p /root/.ssh && echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvanIvanIvanIvanIvanIvanIvanIvanIvanIvan admin@mac' > /root/.ssh/authorized_keys")
+	rootLogin := `sshd -T -C user=root,host=client,addr=203.0.113.5 | grep -E '^(permitrootlogin|passwordauthentication|pubkeyauthentication) '`
+	b.root("mkdir -p /run/sshd")
+	before := b.root(rootLogin)
 	out := b.root("sitectl init --skip-stack --only ssh")
-	if !strings.Contains(out, "вход root по паролю оставлен") {
-		t.Errorf("root has no key here: its password login must be kept:\n%s", out)
+	if !strings.Contains(out, "вход root и остальных не менялся") {
+		t.Errorf("init output:\n%s", out)
+	}
+	if after := b.root(rootLogin); after != before {
+		t.Errorf("init changed the login of root:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 	b.root("mkdir -p /run/sshd && /usr/sbin/sshd -E /tmp/sshd.log")
 
