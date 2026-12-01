@@ -120,3 +120,14 @@ func pluralForm(lang Lang, n int) string {
 	}
 	return "many"
 }
+
+// Has reports whether a key (or, for N, its .one form) is in the Russian catalog.
+func Has(key string) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	_, ok := catalogs[Default][key]
+	if !ok {
+		_, ok = catalogs[Default][key+".one"]
+	}
+	return ok
+}

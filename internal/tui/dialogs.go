@@ -197,7 +197,7 @@ func (u *UI) showForm(title, button string, fields []field, submit func(values [
 		}
 		return v
 	}
-	form.AddButton(button, func() {
+	send := func() {
 		v := values()
 		for i, f := range fields {
 			if f.check != nil {
@@ -211,9 +211,27 @@ func (u *UI) showForm(title, button string, fields []field, submit func(values [
 		}
 		u.pop()
 		submit(v)
-	})
-	form.AddButton(tr("tui.cancel"), u.pop)
-	form.SetCancelFunc(u.pop)
+	}
+	// closing without sending says so: otherwise it looks as if the action ran and did nothing
+	cancel := func() {
+		u.pop()
+		u.flash("[yellow]" + tr("tui.cancelled", tview.Escape(title)) + "[-]")
+	}
+	form.AddButton(button, send)
+	form.AddButton(tr("tui.cancel"), cancel)
+	form.SetCancelFunc(cancel)
+	// Enter in a text field sends the form, as people expect; Tab moves between the fields
+	for i := range fields {
+		if in, ok := form.GetFormItem(i).(*tview.InputField); ok {
+			in.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
+				if ev.Key() == tcell.KeyEnter {
+					send()
+					return nil
+				}
+				return ev
+			})
+		}
+	}
 	arrowsBetweenButtons(u, form)
 
 	box := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(form, 0, 1, true).AddItem(note, noteLines, 0, false)

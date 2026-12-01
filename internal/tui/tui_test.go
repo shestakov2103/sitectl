@@ -554,3 +554,32 @@ func TestFocusMarks(t *testing.T) {
 		t.Error("the mark stayed on the field without focus")
 	}
 }
+
+func TestEnterSendsForm(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.sees("example · example.com")
+
+	// Esc closes the form and says nothing was done
+	h.key(tcell.KeyF7)
+	h.keys("shop.example.com")
+	h.key(tcell.KeyEscape)
+	h.sees("Новый сайт: отменено, ничего не изменено.")
+
+	// Enter right in the field of the domain creates the site; the name comes from the domain
+	h.key(tcell.KeyF7)
+	h.keys("stim-tricotage.ru")
+	h.key(tcell.KeyEnter)
+	h.idle()
+	h.eventually("Enter in the field did not create the site", func() bool {
+		_, err := os.Stat(h.app.Layout.SiteDir("stim-tricotage"))
+		return err == nil
+	})
+	h.sees("Новый сайт stim-tricotage.ru")
+
+	// a wrong value is shown, nothing is created, the form stays
+	h.key(tcell.KeyEnter)
+	h.key(tcell.KeyF7)
+	h.keys("bad domain")
+	h.key(tcell.KeyEnter)
+	h.sees("Домен: домен", "Создать")
+}
