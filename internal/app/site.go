@@ -102,6 +102,9 @@ func (a *App) AddSite(ctx context.Context, opt AddOptions) (_ *registry.Site, er
 	if err = a.makeSiteDirs(s.Slug, acc); err != nil {
 		return nil, err
 	}
+	if err = a.writeStub(s, acc); err != nil {
+		return nil, err
+	}
 	if err = registry.SaveSite(a.Layout, cfg, s); err != nil {
 		return nil, err
 	}

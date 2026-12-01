@@ -81,6 +81,7 @@ func TestSiteInfo(t *testing.T) {
 	if err := registry.SaveSite(f.app.Layout, f.cfg, s); err != nil {
 		t.Fatal(err)
 	}
+	_ = os.Remove(f.app.Layout.WWWDir("stim") + "/index.html") // the page of a new site: the site has its own files
 	if err := os.WriteFile(f.app.Layout.WWWDir("stim")+"/index.php", []byte("<?php echo 1;"), 0o644); err != nil {
 		t.Fatal(err)
 	}

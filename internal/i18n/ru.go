@@ -3,6 +3,35 @@ package i18n
 // The Russian catalog: the language of the project and the fallback for every other one.
 func init() {
 	Register("ru", ruTUI)
+	Register("ru", ruApp)
+}
+
+// ruApp are texts of the app layer that end up outside the terminal.
+var ruApp = map[string]string{
+	// the page of a new site (www/index.html), until its files are uploaded; %s is the domain
+	"app.stub.page": `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>%[1]s</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f6f8;color:#2b2f36}
+main{max-width:34rem;padding:2rem}
+h1{font-size:1.6rem;margin:0 0 .5rem}
+p{margin:.4rem 0;color:#5b6270}
+</style>
+</head>
+<body>
+<main>
+<h1>%[1]s</h1>
+<p>Сайт работает и ждёт файлы.</p>
+<p>Загрузите их по SFTP или подключите git — эта страница исчезнет.</p>
+</main>
+</body>
+</html>
+`,
 }
 
 // ruTUI are the texts of the menu (internal/tui).

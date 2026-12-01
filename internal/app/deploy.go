@@ -336,6 +336,13 @@ func (a *App) firstCopy(ctx context.Context, cfg *registry.Config, s *registry.S
 	g := func(args ...string) (string, error) { return a.git(ctx, cfg, s, acc, args...) }
 	branch := s.Git.Branch
 
+	// the page of a new site is not a file of the site: the clone takes its place
+	if onlyStub(www) {
+		if err := os.Remove(filepath.Join(www, stubFile)); err != nil {
+			return err
+		}
+		entries = nil
+	}
 	if len(entries) == 0 {
 		a.say("Клонирую %s (%s)…", s.Git.URL, branch)
 		if _, err := g("clone", "--quiet", "--branch", branch, "--", s.Git.URL, "."); err != nil {
