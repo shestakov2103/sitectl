@@ -21,7 +21,7 @@ func newMigrateCmd() *cobra.Command {
 		Long: "Находит сайты старого скрипта, показывает план и переносит: Traefik и MySQL — на sitectl с теми же данными, " +
 			"паролем и сертификатами; каждый сайт — в папку /srv/sites/<slug>, со старыми пользователем Linux, базой и " +
 			"пользователем MySQL, правилами jsmart.caddy и cron (crunz). Сайты недоступны, пока идёт перенос.",
-		Example: "  sitectl migrate --dry-run\n  sitectl migrate --slug stim-tricotage.ru=stim",
+		Example: "  sitectl migrate --dry-run\n  sitectl migrate --slug example.com=shop",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()

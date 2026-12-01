@@ -147,8 +147,8 @@ func newAccessKeyAddCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "add <сайт> <ключ | файл.pub | ->",
 		Short: "Добавить публичный SSH-ключ: строкой, файлом или из ввода (-)",
-		Example: "  sitectl access key add stim ~/ivan.pub\n" +
-			"  sitectl access key add stim \"ssh-ed25519 AAAA... ivan@laptop\"",
+		Example: "  sitectl access key add example ~/ivan.pub\n" +
+			"  sitectl access key add example \"ssh-ed25519 AAAA... ivan@laptop\"",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[1]

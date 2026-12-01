@@ -20,14 +20,28 @@ type menu struct {
 	cursor int
 }
 
+// menuItem is an action; one without act is a heading of a group.
 type menuItem struct {
 	key   string
 	label string
 	act   func(Model) (Model, tea.Cmd)
 }
 
+func heading(label string) menuItem { return menuItem{label: label} }
+
+// step moves the cursor by dir over the actions, past the headings.
+func (mn *menu) step(dir int) {
+	for range mn.items {
+		mn.cursor = (mn.cursor + dir + len(mn.items)) % len(mn.items)
+		if mn.items[mn.cursor].act != nil {
+			return
+		}
+	}
+}
+
 func (m Model) openMenu(title string, items []menuItem) (Model, tea.Cmd) {
-	m.menu = &menu{title: title, items: items}
+	m.menu = &menu{title: title, items: items, cursor: -1}
+	m.menu.step(1)
 	m.mode = modeMenu
 	return m, nil
 }
@@ -36,7 +50,7 @@ func (m Model) updateMenu(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	mn := m.menu
 	// the keys of the items first: "k" may be an item, not "up"
 	for _, it := range mn.items {
-		if it.key != "" && it.key == k.String() {
+		if it.act != nil && it.key != "" && it.key == k.String() {
 			m.mode = modeList
 			return it.act(m)
 		}
@@ -45,12 +59,14 @@ func (m Model) updateMenu(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc", "q":
 		m.mode = modeList
 	case "up", "k":
-		mn.cursor = (mn.cursor - 1 + len(mn.items)) % len(mn.items)
+		mn.step(-1)
 	case "down", "j":
-		mn.cursor = (mn.cursor + 1) % len(mn.items)
+		mn.step(1)
 	case "enter":
-		m.mode = modeList
-		return mn.items[mn.cursor].act(m)
+		if mn.cursor >= 0 && mn.items[mn.cursor].act != nil {
+			m.mode = modeList
+			return mn.items[mn.cursor].act(m)
+		}
 	}
 	return m, nil
 }

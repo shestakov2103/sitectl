@@ -82,10 +82,10 @@ func newSiteAddCmd() *cobra.Command {
 		Short: "Добавить сайт: пользователь, папка, контейнер, домены",
 		Long: "Добавляет сайт и сразу запускает его. Файлы сайта загружаются в /srv/sites/<имя>/www; пустой сайт " +
 			"отвечает 404. Домен второго уровня получает www с редиректом на основной.",
-		Example: "  sitectl site add stim-tricotage.ru\n" +
-			"  sitectl site add new.stim-tricotage.ru --slug stim --php 8.3\n" +
-			"  sitectl site add land.ru --type static --webroot dist\n" +
-			"  sitectl site add api.example.ru --type app --image node:22-alpine --command \"node server.js\" --port 3000",
+		Example: "  sitectl site add example.com\n" +
+			"  sitectl site add test.example.com --slug shoptest --php 8.3\n" +
+			"  sitectl site add landing.example.com --type static --webroot dist\n" +
+			"  sitectl site add api.example.com --type app --image node:22-alpine --command \"node server.js\" --port 3000",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opt.Domain = args[0]

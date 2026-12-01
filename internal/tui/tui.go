@@ -35,6 +35,7 @@ const (
 	modePrompt
 	modeOutput
 	modeLogs
+	modeBar
 )
 
 // Model is the whole menu.
@@ -54,6 +55,7 @@ type Model struct {
 	prompt *prompt
 	output *output
 	logs   *logView
+	bar    *barState
 
 	busy  string // what runs now, with a spinner
 	spin  spinner.Model
@@ -211,6 +213,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateOutput(msg)
 		case modeLogs:
 			return m.updateLogs(msg)
+		case modeBar:
+			return m.updateBar(msg)
 		}
 		return m.updateList(msg)
 	}
@@ -259,7 +263,7 @@ func (m Model) bodyHeight() int {
 	if m.height <= 0 {
 		return 30
 	}
-	return max(5, m.height-6)
+	return max(5, m.height-7)
 }
 
 func plural(n int, one, few, many string) string {

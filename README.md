@@ -11,19 +11,20 @@
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/shestakov2103/sitectl/main/scripts/install.sh | sh
-sitectl init --email admin@example.ru
+sitectl init --email admin@example.com
 ```
 
 Обновление: `sitectl self-update`, образы сайтов: `sitectl images pull --apply`.
 
 ## Что уже работает
 
-`sitectl` без аргументов открывает меню в терминале: список сайтов с карточкой (состояние, память, сертификаты, базы,
-cron, git, доступ, почта) и все действия на клавишах (`?` — список). То же доступно командами:
+`sitectl` без аргументов открывает меню в терминале в духе Midnight Commander: список сайтов с карточкой (состояние,
+память, сертификаты, базы, cron, git, доступ, почта), меню сверху (F9) и клавиши F1–F10 снизу (или цифры 1–0).
+То же доступно командами:
 
 ```bash
-sitectl init [--email admin@example.ru]   # система (Docker, firewall, fail2ban, swap, логи) + Traefik и MySQL
-sitectl site add stim-tricotage.ru       # пользователь, папка, сеть, контейнер; www → 301 на основной
+sitectl init [--email admin@example.com]   # система (Docker, firewall, fail2ban, swap, логи) + Traefik и MySQL
+sitectl site add example.com       # пользователь, папка, сеть, контейнер; www → 301 на основной
 sitectl site list / show <сайт>
 sitectl site apply <сайт>|--all          # применить site.yaml и .config/ (с проверкой)
 sitectl site set <сайт> php=8.3 memory=2g cron=off   # или site edit <сайт> — site.yaml в редакторе
@@ -46,7 +47,7 @@ sitectl git connect <сайт> git@github.com:owner/repo.git [--branch main]   #
 sitectl git status|key|disconnect <сайт>
 sitectl deploy <сайт> [--discard | --stash-branch] [--attach]   # fetch, правки на сервере, ff-only, .config/deploy
 
-sitectl mail server [--host smtp.yandex.ru --user noreply@site.ru | --off]   # общий SMTP для PHP mail()
+sitectl mail server [--host smtp.yandex.ru --user noreply@example.com | --off]   # общий SMTP для PHP mail()
 sitectl mail set <сайт> [--host … | --server | --off]
 sitectl mail test <сайт> me@example.ru  # письмо через mail() изнутри контейнера
 
@@ -59,7 +60,7 @@ sitectl cron list <сайт>                 # задачи, следующий 
 sitectl migrate [--dry-run] [--slug домен=имя]   # сайты старого скрипта site → sitectl
 ```
 
-Все пункты первой версии по ТЗ сделаны; дальше — переезд stim-tricotage.ru на новый сервер.
+Все пункты первой версии по ТЗ сделаны.
 
 ## Документация
 

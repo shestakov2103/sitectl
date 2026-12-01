@@ -57,6 +57,7 @@ func (m Model) View() string {
 	case modeLogs:
 		return m.viewLogs()
 	}
+	top, cols := m.topBar()
 	body := m.viewList()
 	switch m.mode {
 	case modeMenu:
@@ -64,7 +65,11 @@ func (m Model) View() string {
 	case modePrompt:
 		body = m.viewPrompt()
 	}
-	return body + "\n" + m.footer()
+	screen := top + "\n" + body + "\n" + m.footer()
+	if m.mode == modeBar && m.bar != nil {
+		screen = overlay(screen, m.dropdown(), cols[min(m.bar.menu, len(cols)-1)], 1)
+	}
+	return screen
 }
 
 func (m Model) footer() string {
@@ -76,21 +81,15 @@ func (m Model) footer() string {
 		b.WriteString(m.flash)
 	}
 	b.WriteString("\n")
-	if m.mode != modeList {
-		b.WriteString(dimStyle.Render("Enter — выбрать  Esc — назад"))
-		return b.String()
+	switch m.mode {
+	case modeMenu, modePrompt:
+		b.WriteString(dimStyle.Render("↑↓ выбрать  Enter — выполнить  Esc — назад"))
+	case modeBar:
+		b.WriteString(dimStyle.Render("←→ меню  ↑↓ пункт  Enter — выполнить  Esc — закрыть"))
+	default:
+		b.WriteString(m.bottomBar())
 	}
-	keys := []string{"a добавить", "e изменить", "s вкл/выкл", "r перезапуск", "u обновить из git", "l логи",
-		"d базы", "c доступ", "o домены", "p настройки", "g git", "m почта", "t cron", "x shell", "i данные БД",
-		"S сервер", "D удалить", "? помощь", "q выход"}
-	for i, k := range keys {
-		key, label, _ := strings.Cut(k, " ")
-		if i > 0 {
-			b.WriteString("  ")
-		}
-		b.WriteString(keyStyle.Render(key) + " " + label)
-	}
-	return lipgloss.NewStyle().Width(max(40, m.width)).Render(b.String())
+	return b.String()
 }
 
 func (m Model) viewList() string {
@@ -276,23 +275,31 @@ func cronLine(c app.CronInfo, m Model) string {
 
 func (m Model) viewMenu() string {
 	mn := m.menu
+	width := 0
+	for _, it := range mn.items {
+		width = max(width, lipgloss.Width(it.label))
+	}
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(mn.title) + "\n\n")
+	b.WriteString(titleStyle.Render(mn.title) + "\n")
 	for i, it := range mn.items {
-		key := "  "
-		if it.key != "" {
-			key = keyStyle.Render(it.key) + " "
+		if it.act == nil {
+			b.WriteString("\n" + dimStyle.Render(strings.ToUpper(it.label)) + "\n")
+			continue
 		}
-		line := key + it.label
+		label := it.label + strings.Repeat(" ", width-lipgloss.Width(it.label))
 		if i == mn.cursor {
-			line = selStyle.Render(it.label)
-			if it.key != "" {
-				line = keyStyle.Render(it.key) + " " + line
-			} else {
-				line = "  " + line
-			}
+			label = selStyle.Render(" " + label + " ")
+		} else {
+			label = " " + label + " "
 		}
-		b.WriteString(line + "\n")
+		key := ""
+		if it.key != "" && it.key != "esc" {
+			key = "  " + keyStyle.Render(it.key)
+		}
+		b.WriteString(label + key + "\n")
+	}
+	if mn.title != "" && strings.HasPrefix(mn.title, "Действия") {
+		b.WriteString("\n" + dimStyle.Render("клавиша справа работает и из списка сайтов"))
 	}
 	return boxStyle.Render(strings.TrimRight(b.String(), "\n"))
 }

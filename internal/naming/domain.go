@@ -37,7 +37,7 @@ func ValidateDomain(domain string) error {
 
 	labels := strings.Split(domain, ".")
 	if len(labels) < 2 {
-		return fmt.Errorf("домен %q: нужно имя и зона, например example.ru", domain)
+		return fmt.Errorf("домен %q: нужно имя и зона, например example.com", domain)
 	}
 	for _, label := range labels {
 		if !labelRe.MatchString(label) {
@@ -50,7 +50,7 @@ func ValidateDomain(domain string) error {
 	return nil
 }
 
-// IsSecondLevel reports whether a domain is a second-level one (example.ru), the kind that gets a www alias.
+// IsSecondLevel reports whether a domain is a second-level one (example.com), the kind that gets a www alias.
 func IsSecondLevel(domain string) bool {
 	return strings.Count(domain, ".") == 1
 }

@@ -352,7 +352,8 @@ func (h *Host) Firewall(ctx context.Context) error {
 		return nil
 	}
 
-	// the new file is checked by nft before it replaces the old one
+	// the new file is checked by nft before it replaces the old one; the service loads it at boot (enable --now: also
+	// marks it active now, the file is the same)
 	tmp := file + ".sitectl-new"
 	if err := writeFile(tmp, conf, 0o755); err != nil {
 		return err
@@ -368,7 +369,7 @@ func (h *Host) Firewall(ctx context.Context) error {
 		return err
 	}
 	if h.systemd() {
-		if _, err := h.run(ctx, "systemctl", "enable", "nftables"); err != nil {
+		if _, err := h.run(ctx, "systemctl", "enable", "--now", "nftables"); err != nil {
 			return err
 		}
 	}

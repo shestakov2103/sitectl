@@ -69,8 +69,8 @@ func newSiteSetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "set <сайт> <настройка>=<значение>...",
 		Short: "Изменить настройки: php=8.3 memory=2g cpus=1.5 webroot=public cron=on|off overlapping=on|off db-env=on|off",
-		Example: "  sitectl site set stim php=8.5\n" +
-			"  sitectl site set stim memory=2g cron=off",
+		Example: "  sitectl site set example php=8.5\n" +
+			"  sitectl site set example memory=2g cron=off",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.OutOrStdout())

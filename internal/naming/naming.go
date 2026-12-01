@@ -49,7 +49,7 @@ func ValidateSlug(slug string) error {
 }
 
 // SuggestSlug proposes a slug from a domain: the zone and a leading "www" are dropped, everything except letters
-// and digits is removed, the result is cut to MaxSlugLen. stim-tricotage.ru -> stimtricotage.
+// and digits is removed, the result is cut to MaxSlugLen. my-shop.example.com -> myshop.
 // The result is valid unless it hits a reserved name or a site that already exists; the caller checks that.
 func SuggestSlug(domain string) string {
 	labels := strings.Split(strings.ToLower(strings.TrimSuffix(domain, ".")), ".")

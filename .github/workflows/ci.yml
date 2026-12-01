@@ -30,4 +30,11 @@ jobs:
           go-version-file: go.mod
       - name: sftp client
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-client
-      - run: make integration
+      - name: integration
+        run: |
+          set -o pipefail
+          make integration 2>&1 | tee integration.log
+      # the failed tests as annotations: they are visible on the run page without opening the log
+      - name: failures
+        if: failure()
+        run: grep -E -- '--- FAIL|_test.go:[0-9]+:' integration.log | head -40 | sed 's/^ */::error::/' || true

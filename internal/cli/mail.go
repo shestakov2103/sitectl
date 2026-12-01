@@ -75,7 +75,7 @@ func newMailServerCmd() *cobra.Command {
 		Use:   "server",
 		Short: "Общий SMTP сервера: показать, задать (--host ...) или удалить (--off)",
 		Example: "  sitectl mail server\n" +
-			"  sitectl mail server --host smtp.yandex.ru --user noreply@example.ru\n" +
+			"  sitectl mail server --host smtp.yandex.ru --user noreply@example.com\n" +
 			"  sitectl mail server --off",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -93,7 +93,7 @@ func newMailServerCmd() *cobra.Command {
 					return err
 				}
 				if m == nil {
-					fmt.Fprintln(out, "SMTP сервера не настроен. Задать: sitectl mail server --host smtp.example.ru --user логин")
+					fmt.Fprintln(out, "SMTP сервера не настроен. Задать: sitectl mail server --host smtp.example.com --user логин")
 					return nil
 				}
 				printSMTP(out, *m)
@@ -124,9 +124,9 @@ func newMailSetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set <сайт>",
 		Short: "Почта сайта: --server (общий SMTP), --off, или свой SMTP (--host ...)",
-		Example: "  sitectl mail set stim --host smtp.yandex.ru --user noreply@stim.ru\n" +
-			"  sitectl mail set stim --server\n" +
-			"  sitectl mail set stim-test --off",
+		Example: "  sitectl mail set example --host smtp.yandex.ru --user noreply@example.com\n" +
+			"  sitectl mail set example --server\n" +
+			"  sitectl mail set shoptest --off",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.OutOrStdout())

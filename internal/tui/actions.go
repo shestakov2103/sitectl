@@ -18,6 +18,12 @@ import (
 
 func (m Model) updateList(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.flash = ""
+	if key, ok := fkeyAction(k.String()); ok {
+		if key == "f9" {
+			return m.openBar(0)
+		}
+		return press(key)(m)
+	}
 	switch k.String() {
 	case "q":
 		return m, tea.Quit
@@ -61,7 +67,9 @@ func (m Model) updateList(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch k.String() {
-	case "enter", "l":
+	case "enter":
+		return m.siteActions(st.Site)
+	case "l":
 		return m.openLogs(slug)
 	case "e":
 		return m.editSite(slug)
@@ -121,6 +129,40 @@ func (m Model) updateList(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// siteActions is the menu of everything that can be done with a site, in words, grouped; each action keeps its key.
+func (m Model) siteActions(s *registry.Site) (Model, tea.Cmd) {
+	toggle := "Выключить сайт"
+	if !s.Enabled {
+		toggle = "Включить сайт"
+	}
+	items := []menuItem{
+		heading("Сайт"),
+		{"l", "Логи: запросы, ошибки, cron, почта", press("l")},
+		{"r", "Перезапустить (перечитать .config/)", press("r")},
+		{"s", toggle, press("s")},
+		{"o", "Домены", press("o")},
+		{"p", "Настройки: PHP, память, корень, cron", press("p")},
+		{"e", "Изменить site.yaml в редакторе", press("e")},
+		{"t", "Задачи cron", press("t")},
+		heading("Файлы и доступ"),
+		{"c", "SFTP и shell: вкл/выкл, пароль, ключи", press("c")},
+		{"x", "Открыть shell в контейнере сайта", press("x")},
+		heading("Базы данных"),
+		{"d", "Базы: добавить, удалить, новый пароль", press("d")},
+		{"i", "Данные для подключения", press("i")},
+		heading("Git"),
+		{"g", "Репозиторий: подключить, состояние, ключ", press("g")},
+	}
+	if s.Git != nil {
+		items = append(items, menuItem{"u", "Обновить из git", press("u")})
+	}
+	if s.Type == registry.TypePHP {
+		items = append(items, heading("Почта"), menuItem{"m", "Почта mail(): тестовое письмо, SMTP", press("m")})
+	}
+	items = append(items, heading("Опасно"), menuItem{"D", "Удалить сайт", press("D")})
+	return m.openMenu("Действия · "+s.Slug+" · "+s.Domains.Primary, items)
+}
+
 func (m Model) addSite() (Model, tea.Cmd) {
 	cfg, err := m.app.Config()
 	if err != nil {
@@ -128,7 +170,7 @@ func (m Model) addSite() (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.ask("Новый сайт", []field{
-		{label: "Домен", hint: "например stim-tricotage.ru; www добавится сам и будет переводить на основной",
+		{label: "Домен", hint: "например example.com; www добавится сам и будет переводить на основной",
 			check: func(s string) string {
 				if _, err := naming.NormalizeDomain(s); err != nil {
 					return err.Error()
@@ -514,22 +556,28 @@ func (m Model) mail(s *registry.Site) (Model, tea.Cmd) {
 		{"s", "Отправлять через SMTP сервера", mode(registry.MailServer)},
 		{"o", "Не отправлять (тестовая копия сайта)", mode(registry.MailOff)},
 		{"", "Свой SMTP сайта или SMTP сервера — командой: sitectl mail set / sitectl mail server", func(m Model) (Model, tea.Cmd) {
-			return m.show("Почта", "Пароль SMTP вводится в терминале без эха:\n\n  sitectl mail server --host smtp.yandex.ru --user noreply@site.ru\n  sitectl mail set "+slug+" --host smtp.yandex.ru --user noreply@site.ru")
+			return m.show("Почта", "Пароль SMTP вводится в терминале без эха:\n\n  sitectl mail server --host smtp.yandex.ru --user noreply@example.com\n  sitectl mail set "+slug+" --host smtp.yandex.ru --user noreply@example.com")
 		}},
 	})
 }
 
-const help = `Список: ↑↓ — выбрать сайт, Enter или l — логи.
+const help = `Как в Midnight Commander: меню сверху — F9 (или 9), клавиши внизу — F1–F10 (или цифры 1–0).
 
-a  добавить сайт (мастер)               e  изменить site.yaml в редакторе
-s  включить / выключить сайт             r  перезапустить (заново прочитать .config/)
-u  обновить из git                       g  git: подключить, состояние, deploy key
-d  базы: добавить, удалить, пароль       i  данные для подключения к базе
-c  доступ: SFTP, shell, пароль, ключи    o  домены: добавить, основной, удалить
-p  настройки: PHP, память, корень, cron  t  задачи cron
-m  почта: тестовое письмо, SMTP          x  shell в контейнере сайта
-S  состояние сервера                     R  обновить список
-D  удалить сайт (с подтверждением)       q  выход
+F1  помощь                 F2  все действия с сайтом (или Enter)
+F3  логи                   F4  изменить site.yaml
+F5  перезапустить          F6  включить / выключить
+F7  новый сайт             F8  удалить сайт
+F9  меню                   F10 выход (или q)
+
+Буквы работают прямо из списка сайтов:
+l  логи                    r  перезапустить          s  вкл/выкл
+o  домены                  p  настройки: PHP, память, корень, cron
+e  site.yaml в редакторе   t  задачи cron            x  shell в контейнере
+c  доступ: SFTP, shell, пароль, ключи
+d  базы                    i  данные для подключения к базе
+g  git                     u  обновить из git        m  почта
+a  новый сайт              D  удалить сайт           S  состояние сервера
+R  обновить список         ↑↓ выбрать сайт
 
 Логи: a все, e ошибки, c cron, w запросы, m почта, f следить, r обновить.
 Всё то же делается командами: sitectl --help.`

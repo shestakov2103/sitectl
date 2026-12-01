@@ -16,9 +16,9 @@ func newLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs <сайт>",
 		Short: "Логи сайта: запросы, ошибки PHP, cron, почта; -f — следить",
-		Example: "  sitectl logs stim --errors --since 1h\n" +
-			"  sitectl logs stim -f --cron\n" +
-			"  sitectl logs stim --grep /order",
+		Example: "  sitectl logs example --errors --since 1h\n" +
+			"  sitectl logs example -f --cron\n" +
+			"  sitectl logs example --grep /order",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.ErrOrStderr())
@@ -71,8 +71,8 @@ func newShellCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "shell <сайт> [-- команда]",
 		Short: "Командная строка в контейнере сайта от его пользователя (composer, php, git)",
-		Example: "  sitectl shell stim\n" +
-			"  sitectl shell stim -- composer install --no-dev",
+		Example: "  sitectl shell example\n" +
+			"  sitectl shell example -- composer install --no-dev",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.ErrOrStderr())

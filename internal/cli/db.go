@@ -87,7 +87,7 @@ func newDBAddCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "add <сайт> [имя]",
 		Short:   "Создать базу <сайт>_<имя> (по умолчанию <сайт>_main) и пользователя сайта",
-		Example: "  sitectl db add stim\n  sitectl db add stim shop",
+		Example: "  sitectl db add example\n  sitectl db add example shop",
 		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.OutOrStdout())
@@ -191,7 +191,7 @@ func newDBImportCmd() *cobra.Command {
 		Use:     "import <сайт> <база> <файл>",
 		Short:   "Загрузить дамп (.sql или .sql.gz) в базу сайта",
 		Long:    "Загружает дамп поверх того, что есть в базе. Строки GTID из дампа другого сервера MySQL 8+/9 пропускаются.",
-		Example: "  sitectl db import stim stim_main /root/stim.sql.gz",
+		Example: "  sitectl db import example example_main /root/dump.sql.gz",
 		Args:    cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := newApp(cmd.OutOrStdout())

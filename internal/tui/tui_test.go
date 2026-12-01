@@ -166,7 +166,7 @@ func TestListAndCard(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 70, Height: 20})
 	h.sees("stim · stim.ru")
 	h.keys("?")
-	h.sees("Помощь", "добавить сайт")
+	h.sees("Помощь", "новый сайт")
 	h.keys("enter")
 	if h.m.mode != modeList {
 		t.Error("help did not close")
@@ -424,4 +424,97 @@ func TestPlural(t *testing.T) {
 		}
 	}
 	_ = fmt.Sprint()
+}
+
+func TestSiteActionsMenu(t *testing.T) {
+	h := newHarness(t, "example.ru")
+	h.sees("1Помощь", "2Действия", "9Меню", "0Выход", "Сайт", "Базы", "Сервер")
+	h.keys("enter")
+	h.sees("Действия · example · example.ru", "САЙТ", "Перезапустить", "ФАЙЛЫ И ДОСТУП", "Удалить сайт", "Почта mail()")
+	if strings.Contains(h.screen(), "Обновить из git") {
+		t.Error("deploy offered without a repository")
+	}
+	// the cursor starts on the first action, not on a heading; moving down skips headings
+	if it := h.m.menu.items[h.m.menu.cursor]; it.key != "l" {
+		t.Errorf("cursor on %q", it.label)
+	}
+	for i := 0; i < 7; i++ {
+		h.keys("down")
+	}
+	if it := h.m.menu.items[h.m.menu.cursor]; it.key != "c" {
+		t.Errorf("after 7 downs the cursor is on %q, want SFTP and shell", it.label)
+	}
+	h.keys("up", "up", "up", "up", "up", "up", "up", "up") // wraps around past the top heading
+	if it := h.m.menu.items[h.m.menu.cursor]; it.act == nil {
+		t.Error("the cursor stopped on a heading")
+	}
+	h.keys("esc", "enter", "down", "enter") // second action: restart
+	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("example") + " restart") {
+		t.Error("Enter on an action did not run it")
+	}
+	h.keys("enter", "s") // a key inside the menu runs its action
+	if h.site("example").Enabled {
+		t.Error("s in the menu did not stop the site")
+	}
+	h.keys("enter")
+	h.sees("Включить сайт")
+}
+
+func TestMenuBarAndFunctionKeys(t *testing.T) {
+	h := newHarness(t, "example.com")
+	h.keys("9")
+	if h.m.mode != modeBar {
+		t.Fatal("9 did not open the menu bar")
+	}
+	h.sees("Новый сайт…", "Перезапустить", "Удалить сайт…")
+	h.keys("right") // Базы
+	h.sees("Данные для подключения")
+	h.keys("left", "left") // wraps to Сервер
+	h.sees("Состояние сервера", "Все клавиши")
+	h.keys("esc")
+	if h.m.mode != modeList {
+		t.Error("esc did not close the bar")
+	}
+
+	// F9, down to Перезапустить, Enter
+	h.send(tea.KeyMsg{Type: tea.KeyF9})
+	h.keys("down", "down", "enter")
+	if !h.sim.Ran("docker compose -f " + h.app.Layout.ComposeFile("example") + " restart") {
+		t.Error("the restart item did not run")
+	}
+
+	// the function keys and their digits
+	h.send(tea.KeyMsg{Type: tea.KeyF1})
+	h.sees("Midnight Commander", "F9  меню")
+	h.keys("enter")
+	h.keys("2")
+	h.sees("Действия · example")
+	h.keys("esc")
+	h.send(tea.KeyMsg{Type: tea.KeyF6})
+	if h.site("example").Enabled {
+		t.Error("F6 did not stop the site")
+	}
+	h.keys("6")
+	if !h.site("example").Enabled {
+		t.Error("6 did not start the site")
+	}
+	h.keys("8")
+	h.sees("Удаление сайта example")
+	h.keys("esc")
+
+	// digits typed into a field are text, not keys
+	h.keys("7")
+	h.sees("Новый сайт", "Домен")
+	h.typeText("shop1.example.com")
+	if v := h.m.prompt.input.Value(); v != "shop1.example.com" {
+		t.Errorf("typed %q", v)
+	}
+	h.keys("esc")
+
+	// without sites the bar has only what makes sense
+	h2 := newHarness(t)
+	h2.keys("9")
+	if strings.Contains(h2.screen(), "Перезапустить") || !strings.Contains(h2.screen(), "Новый сайт…") {
+		t.Errorf("bar without sites:\n%s", h2.screen())
+	}
 }
