@@ -1,0 +1,40 @@
+#!/bin/sh
+# Start of a sitectl site container. PID 1 is tini (-g: signals go to the whole group, cron stops with the site).
+#
+# 1. The user the container runs as gets a name (the slug of the site): sftp-server, git and shells need one.
+# 2. Caddy gets the rules of the site, .config/rules.caddy, or an empty file.
+# 3. The cron of the site, .config/crontab, starts in the background (supercronic), unless SITECTL_CRON=0.
+# 4. The web server replaces this script.
+set -eu
+
+config=/app/.config
+name="${SITECTL_SLUG:-site}"
+home="${HOME:-/home/site}"
+
+# /etc/passwd and /etc/group are writable inside the image only for this: the uid is chosen by the server
+if ! grep -q "^[^:]*:[^:]*:$(id -u):" /etc/passwd 2>/dev/null; then
+	echo "$name:x:$(id -u):$(id -g):$name:$home:/bin/bash" >> /etc/passwd 2>/dev/null || true
+fi
+if ! grep -q "^[^:]*:[^:]*:$(id -g):" /etc/group 2>/dev/null; then
+	echo "$name:x:$(id -g):" >> /etc/group 2>/dev/null || true
+fi
+
+# PHP sessions live in the home of the site, so a recreated container does not log users out
+mkdir -p "$home/.php/sessions" 2>/dev/null || true
+
+if [ -f "$config/rules.caddy" ]; then
+	SITECTL_RULES="$config/rules.caddy"
+else
+	SITECTL_RULES=/etc/sitectl/empty.caddy
+fi
+export SITECTL_RULES
+
+if [ "${SITECTL_CRON:-1}" != "0" ] && [ -f "$config/crontab" ]; then
+	if [ "${SITECTL_CRON_OVERLAPPING:-0}" = "1" ]; then
+		supercronic -overlapping "$config/crontab" &
+	else
+		supercronic "$config/crontab" &
+	fi
+fi
+
+exec "$@"

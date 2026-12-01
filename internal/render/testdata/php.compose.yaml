@@ -1,0 +1,59 @@
+# Сгенерировано sitectl из site.yaml, руками не править: sitectl site apply stim
+name: sitectl-stim
+services:
+  site:
+    image: ghcr.io/shestakov2103/sitectl-php:8.3
+    container_name: stim
+    restart: unless-stopped
+    user: "1001:1001"
+    working_dir: /app
+    mem_limit: 1g
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DB_DATABASE: stim_main
+      DB_HOST: mysql
+      DB_PASSWORD: secret
+      DB_PORT: "3306"
+      DB_USERNAME: stim
+      HOME: /home/site
+      PRICE: cost $$5
+      SITECTL_CRON: "1"
+      SITECTL_CRON_OVERLAPPING: "1"
+      SITECTL_SLUG: stim
+      SITECTL_WEBROOT: /app
+      TZ: Europe/Moscow
+    volumes:
+      - /srv/sites/stim/www:/app
+      - /srv/sites/stim/home:/home/site
+      - /srv/sites/stim/msmtprc:/etc/msmtprc:ro
+    networks:
+      - site
+    labels:
+      sitectl.site: stim
+      traefik.docker.network: sitectl-stim
+      traefik.enable: "true"
+      traefik.http.middlewares.stim-to-primary.redirectregex.permanent: "true"
+      traefik.http.middlewares.stim-to-primary.redirectregex.regex: ^https?://[^/]+(.*)$$
+      traefik.http.middlewares.stim-to-primary.redirectregex.replacement: https://stim-tricotage.ru$${1}
+      traefik.http.routers.stim-0.entrypoints: websecure
+      traefik.http.routers.stim-0.rule: Host(`stim-tricotage.ru`)
+      traefik.http.routers.stim-0.service: stim
+      traefik.http.routers.stim-0.tls.certresolver: le
+      traefik.http.routers.stim-1.entrypoints: websecure
+      traefik.http.routers.stim-1.rule: Host(`new.stim-tricotage.ru`)
+      traefik.http.routers.stim-1.service: stim
+      traefik.http.routers.stim-1.tls.certresolver: le
+      traefik.http.routers.stim-r0.entrypoints: websecure
+      traefik.http.routers.stim-r0.middlewares: stim-to-primary
+      traefik.http.routers.stim-r0.rule: Host(`www.stim-tricotage.ru`)
+      traefik.http.routers.stim-r0.service: stim
+      traefik.http.routers.stim-r0.tls.certresolver: le
+      traefik.http.services.stim.loadbalancer.server.port: "8080"
+networks:
+  site:
+    name: sitectl-stim
+    external: true

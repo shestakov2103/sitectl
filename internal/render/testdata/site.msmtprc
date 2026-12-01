@@ -1,0 +1,16 @@
+# Сгенерировано sitectl: отправка PHP mail() сайта stim, руками не править
+defaults
+logfile -
+syslog off
+timeout 30
+
+account default
+host "smtp.yandex.ru"
+port 465
+tls on
+tls_starttls off
+tls_trust_file /etc/ssl/certs/ca-certificates.crt
+auth on
+user "noreply@stim-tricotage.ru"
+password "pa\"ss\\word"
+from "noreply@stim-tricotage.ru"

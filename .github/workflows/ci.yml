@@ -1,0 +1,33 @@
+# Every push and pull request: formatting, vet, unit tests, then the integration tests with real containers.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make check
+      - run: make linux
+
+  integration:
+    needs: unit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: sftp client
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-client
+      - run: make integration

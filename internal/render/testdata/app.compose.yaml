@@ -1,0 +1,40 @@
+# Сгенерировано sitectl из site.yaml, руками не править: sitectl site apply api
+name: sitectl-api
+services:
+  site:
+    image: node:22-alpine
+    container_name: api
+    restart: unless-stopped
+    user: "1001:1001"
+    command:
+      - node
+      - server.js
+    working_dir: /app
+    mem_limit: 512m
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: /home/site
+      SITECTL_SLUG: api
+      TZ: Europe/Moscow
+    volumes:
+      - /srv/sites/api/www:/app
+      - /srv/sites/api/home:/home/site
+    networks:
+      - site
+    labels:
+      sitectl.site: api
+      traefik.docker.network: sitectl-api
+      traefik.enable: "true"
+      traefik.http.routers.api-0.entrypoints: websecure
+      traefik.http.routers.api-0.rule: Host(`api.example.ru`)
+      traefik.http.routers.api-0.service: api
+      traefik.http.routers.api-0.tls.certresolver: le
+      traefik.http.services.api.loadbalancer.server.port: "3000"
+networks:
+  site:
+    name: sitectl-api
+    external: true

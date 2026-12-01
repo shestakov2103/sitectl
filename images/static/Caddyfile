@@ -1,0 +1,43 @@
+# Static site of sitectl. Plain HTTP on :8080; HTTPS and domains are handled by Traefik in front of it.
+{
+	skip_install_trust
+	auto_https off
+	admin off
+	persist_config off
+
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# health check of the container (HEALTHCHECK), only inside it: Caddy is up, independent of the code of the site
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	respond "ok"
+}
+
+:8080 {
+	root * {$SITECTL_WEBROOT:/app}
+	encode zstd gzip
+
+	log {
+		output stdout
+		format json
+	}
+
+	# hidden files and folders (.config, .env, .git) are closed, /.well-known/ stays open
+	@hidden {
+		path_regexp hidden /\.
+		not path /.well-known/*
+	}
+	error @hidden 404
+
+	# there is no PHP here: a .php file would be sent as text with its passwords, so it is closed
+	@php path *.php
+	error @php 404
+
+	# the rules of the site: .config/rules.caddy (sitectl-start sets the path)
+	import {$SITECTL_RULES}
+
+	file_server
+}
