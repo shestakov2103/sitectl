@@ -26,6 +26,8 @@ type App struct {
 	Layout registry.Layout
 	Docker *docker.Client
 	Users  system.Users
+	// MySQL is the shared database server; nil means the real one in its container.
+	MySQL MySQL
 	// Out gets the progress messages for the user.
 	Out io.Writer
 	// Actor is who runs the action, for the journal ("root", "stim via gate").

@@ -16,9 +16,16 @@ sitectl site list / show <сайт>
 sitectl site apply <сайт>|--all          # применить site.yaml и .config/ (с проверкой)
 sitectl site start|stop|restart <сайт>
 sitectl site remove <сайт>
+
+sitectl db add <сайт> [имя]             # база <сайт>_<имя> и пользователь MySQL сайта
+sitectl db list [сайт] / info <сайт>     # базы; данные для подключения, блоки для .env и database.php
+sitectl db import <сайт> <база> dump.sql.gz
+sitectl db export <сайт> <база> [файл|-]
+sitectl db password <сайт>
+sitectl db remove <сайт> <база>
 ```
 
-Дальше по ТЗ: базы данных, SFTP и shell, деплой из git, почта сервера, логи, TUI, перенос со старого `site`.
+Дальше по ТЗ: SFTP и shell, деплой из git, почта сервера, логи, TUI, перенос со старого `site`.
 
 ## Документация
 

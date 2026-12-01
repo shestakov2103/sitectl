@@ -39,6 +39,7 @@ func newRoot(version string) *cobra.Command {
 		newVersionCmd(version),
 		newInitCmd(),
 		newSiteCmd(),
+		newDBCmd(),
 		newDebugCmd(),
 	)
 	return root

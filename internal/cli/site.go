@@ -178,6 +178,9 @@ func printSite(out io.Writer, a *app.App, st app.SiteStatus) {
 	}
 	row("Cron", cron)
 	row("Пользователь", s.LinuxUser())
+	if len(s.Database.Names) > 0 {
+		row("Базы", strings.Join(s.Database.Names, ", ")+" (sitectl db info "+s.Slug+")")
+	}
 	row("Настройки", a.Layout.SiteFile(s.Slug))
 	row("Создан", s.Created)
 	_ = w.Flush()
@@ -264,6 +267,12 @@ func newSiteRemoveCmd() *cobra.Command {
 				fmt.Fprintf(out, "Будет удалено без возможности восстановления:\n")
 				fmt.Fprintf(out, "  контейнер и сеть сайта %s\n", slug)
 				fmt.Fprintf(out, "  папка %s со всеми файлами\n", a.Layout.SiteDir(slug))
+				for _, db := range s.Database.Names {
+					fmt.Fprintf(out, "  база %s со всеми данными\n", db)
+				}
+				if len(s.Database.Names) > 0 {
+					fmt.Fprintf(out, "  пользователь MySQL %s\n", s.DBUser())
+				}
 				if s.Access.User == "" {
 					fmt.Fprintf(out, "  пользователь Linux %s\n", s.LinuxUser())
 				}

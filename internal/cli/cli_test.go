@@ -13,6 +13,7 @@ import (
 	"github.com/shestakov2103/sitectl/internal/app"
 	"github.com/shestakov2103/sitectl/internal/docker"
 	"github.com/shestakov2103/sitectl/internal/docker/dockertest"
+	"github.com/shestakov2103/sitectl/internal/mysql/mysqltest"
 	"github.com/shestakov2103/sitectl/internal/registry"
 	"github.com/shestakov2103/sitectl/internal/system"
 )
@@ -23,17 +24,18 @@ type env struct {
 	root  string
 	sim   *dockertest.Sim
 	users *system.StaticUsers
+	my    *mysqltest.Fake
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, root: t.TempDir(), sim: dockertest.New(), users: &system.StaticUsers{UID: 1001, GID: 1001}}
+	e := &env{t: t, root: t.TempDir(), sim: dockertest.New(), users: &system.StaticUsers{UID: 1001, GID: 1001}, my: mysqltest.New()}
 	t.Setenv(rootEnv, e.root)
 
 	orig := newApp
 	newApp = func(out io.Writer) (*app.App, error) {
 		return &app.App{
-			Layout: registry.LayoutAt(e.root), Docker: &docker.Client{R: e.sim}, Users: e.users, Out: out,
+			Layout: registry.LayoutAt(e.root), Docker: &docker.Client{R: e.sim}, Users: e.users, MySQL: e.my, Out: out,
 			ReadyTimeout: time.Second,
 		}, nil
 	}

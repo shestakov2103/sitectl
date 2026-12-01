@@ -414,8 +414,8 @@ func (a *App) Restart(ctx context.Context, slug string) error {
 	return nil
 }
 
-// Remove deletes a site: container, network, folder with all files, Linux user. Databases are removed by "db"
-// commands (later); the caller asks for confirmation.
+// Remove deletes a site: databases and their MySQL user, container, network, folder with all files, Linux user.
+// The caller asks for confirmation.
 func (a *App) Remove(ctx context.Context, slug string) error {
 	ctx = ctxOrBackground(ctx)
 	cfg, err := a.Config()
@@ -427,7 +427,11 @@ func (a *App) Remove(ctx context.Context, slug string) error {
 		return err
 	}
 
-	if _, err := os.Stat(a.Layout.ComposeFile(slug)); err == nil {
+	// the databases first: if MySQL does not answer, nothing is removed and the command can be repeated
+	if err := a.dropSiteDatabases(ctx, cfg, s); err != nil {
+		return err
+	}
+	if fileExists(a.Layout.ComposeFile(slug)) {
 		if err := a.Docker.ComposeDown(ctx, a.Layout.ComposeFile(slug)); err != nil {
 			return err
 		}

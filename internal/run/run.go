@@ -18,6 +18,8 @@ type Cmd struct {
 	Name  string
 	Args  []string
 	Stdin io.Reader
+	// Stdout, when set, gets the standard output instead of the returned string (large dumps are streamed).
+	Stdout io.Writer
 	// Env is added to the environment of sitectl.
 	Env []string
 }
@@ -60,6 +62,9 @@ func (Exec) Run(ctx context.Context, c Cmd) (string, error) {
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
+	if c.Stdout != nil {
+		cmd.Stdout = c.Stdout
+	}
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {

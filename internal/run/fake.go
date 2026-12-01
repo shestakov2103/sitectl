@@ -55,6 +55,10 @@ func (f *Fake) Run(_ context.Context, c Cmd) (string, error) {
 
 	for i := len(f.rules) - 1; i >= 0; i-- {
 		if strings.HasPrefix(line, f.rules[i].prefix) {
+			if c.Stdout != nil {
+				_, _ = io.WriteString(c.Stdout, f.rules[i].out)
+				return "", f.rules[i].err
+			}
 			return f.rules[i].out, f.rules[i].err
 		}
 	}
