@@ -91,9 +91,12 @@ func (b *sshBox) root(script string) string {
 // container of the site runs as.
 func (b *sshBox) user(slug string) {
 	b.t.Helper()
-	b.root("groupadd --force --system sitectl-users && useradd --system --no-create-home --home-dir /srv/sites/" + slug +
-		" --uid " + strconv.Itoa(os.Getuid()) + " --gid " + strconv.Itoa(os.Getgid()) +
-		" --shell /usr/sbin/nologin --groups sitectl-users " + slug)
+	// the user owns the files of the test, so it gets the uid and gid of this machine; the box may have no group
+	// with that gid (a CI runner: 1001), it is made first
+	gid := strconv.Itoa(os.Getgid())
+	b.root("groupadd --force --system sitectl-users && { getent group " + gid + " >/dev/null || groupadd --gid " + gid +
+		" " + slug + "; } && useradd --system --no-create-home --home-dir /srv/sites/" + slug +
+		" --uid " + strconv.Itoa(os.Getuid()) + " --gid " + gid + " --shell /usr/sbin/nologin --groups sitectl-users " + slug)
 }
 
 func (b *sshBox) sshArgs(user string, extra ...string) []string {
