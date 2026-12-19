@@ -22,9 +22,12 @@ const (
 	traefikConfigInContainer  = "/etc/traefik/traefik.yml"
 	traefikDynamicInContainer = "/etc/traefik/dynamic"
 	acmeInContainer           = "/acme.json"
-	mysqlPasswordInContainer  = "/run/secrets/root_password"
+	mysqlPasswordInContainer  = MySQLPasswordInContainer
 	dockerSocket              = "/var/run/docker.sock"
 )
+
+// MySQLPasswordInContainer is where the root password of MySQL is in its container.
+const MySQLPasswordInContainer = "/run/secrets/root_password"
 
 // TraefikConfig builds the static configuration of Traefik: HTTP goes to HTTPS, certificates from Let's Encrypt
 // (TLS challenge), routes from the labels of site containers and from the dynamic folder.
@@ -116,6 +119,9 @@ func StackCompose(cfg *registry.Config, l registry.Layout) ([]byte, error) {
 			"--max-allowed-packet=64M",
 			"--character-set-server=utf8mb4",
 			"--collation-server=utf8mb4_unicode_ci",
+			// one server without replicas: binary logs are not needed, and a site that rewrites its tables often
+			// (a catalog import) fills the disk with them in days
+			"--disable-log-bin",
 		},
 		SecurityOpt: []string{"no-new-privileges:true"},
 		Environment: map[string]string{"MYSQL_ROOT_PASSWORD_FILE": mysqlPasswordInContainer},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/shestakov2103/sitectl/internal/registry"
@@ -110,6 +111,7 @@ func (a *App) InitStack(ctx context.Context, opt StackOptions) error {
 		return err
 	}
 	a.say("Traefik и MySQL: работают.")
+	a.removeBinlogs(ctx, cfg.Stack.MySQL)
 
 	if err := a.connectSites(ctx, cfg); err != nil {
 		return err
@@ -172,4 +174,21 @@ func bufferPool(mem int64) string {
 		mb = 128
 	}
 	return fmt.Sprintf("%dM", mb)
+}
+
+// removeBinlogs deletes the binary logs a MySQL of an older sitectl (or of the old script) wrote before they were
+// turned off: on a busy site they are gigabytes. Only when MySQL runs with them off; a failure is only reported.
+func (a *App) removeBinlogs(ctx context.Context, mysql string) {
+	script := `MYSQL_PWD="$(cat ` + render.MySQLPasswordInContainer + `)" mysql -uroot -h127.0.0.1 -N -e "SELECT @@log_bin" ` +
+		`| grep -qx 0 || exit 0; cd /var/lib/mysql; ls binlog.[0-9]* >/dev/null 2>&1 || exit 0; ` +
+		`du -ch binlog.[0-9]* | tail -1 | cut -f1; rm -f binlog.[0-9]* binlog.index`
+	out, err := a.Docker.Run(ctx, "exec", mysql, "sh", "-c", script)
+	if err != nil {
+		a.say("MySQL: не удалось удалить старые двоичные логи: %v", err)
+		return
+	}
+	if size := strings.TrimSpace(out); size != "" {
+		a.say("MySQL: двоичные логи выключены, старые файлы удалены (%s).", size)
+		a.journal("init", "удалены двоичные логи mysql %s", size)
+	}
 }

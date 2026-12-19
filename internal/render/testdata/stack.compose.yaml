@@ -12,6 +12,7 @@ services:
       - --max-allowed-packet=64M
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      - --disable-log-bin
     security_opt:
       - no-new-privileges:true
     environment:

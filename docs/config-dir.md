@@ -138,8 +138,8 @@ import /app/system/caddy/jsmart.caddy
 ```cron
 * * * * * php system/vendor/bin/crunz schedule:run
 ```
-`site.yaml`: `cron.overlapping: true` — crunz сам решает, какие задачи пора запускать, а долгие задачи не должны
-задерживать следующую минуту.
+`cron.overlapping` не включайте: если база подвиснет (например, кончилось место), запуски crunz будут копиться каждую
+минуту. Долгий импорт каталога просто задержит следующие запуски.
 
 ### Laravel
 

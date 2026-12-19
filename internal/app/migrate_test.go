@@ -108,7 +108,7 @@ func TestPlanMigrate(t *testing.T) {
 	}
 	s := stim.Site
 	if s.Access.User != "stim-tricotage" || s.Database.User != "stim_tricotage" || s.Database.Names[0] != "stim_tricotage" ||
-		s.PHP.Version != "8.3" || s.Memory != "768m" || !s.Cron.Overlapping || s.Domains.Primary != "stim-tricotage.ru" ||
+		s.PHP.Version != "8.3" || s.Memory != "768m" || !s.Cron.Enabled || s.Cron.Overlapping || s.Domains.Primary != "stim-tricotage.ru" ||
 		s.Domains.Aliases[0] != (registry.Alias{Host: "www.stim-tricotage.ru", Mode: registry.AliasServe}) {
 		t.Errorf("stim site: %+v", s)
 	}

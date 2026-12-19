@@ -186,7 +186,7 @@ func (a *App) planSite(cfg *registry.Config, ms *MigrateSite, opt MigrateOptions
 	s.Slug = slug
 	s.Memory = o.Memory
 	s.Created = o.Created
-	s.Cron = registry.Cron{Enabled: o.Cron, Overlapping: true}
+	s.Cron = registry.Cron{Enabled: o.Cron}
 	s.Access.User = o.User
 	if o.DBName != "" {
 		s.Database = registry.Database{User: o.DBUser, Names: []string{o.DBName}}

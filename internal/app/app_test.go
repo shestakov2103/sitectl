@@ -101,6 +101,31 @@ func TestInitStack(t *testing.T) {
 	}
 }
 
+// A server of an older sitectl: MySQL wrote binary logs; init turns them off and deletes the old files.
+func TestInitStackRemovesBinlogs(t *testing.T) {
+	f := newFixture(t, true)
+	if strings.Contains(f.out.String(), "двоичные логи") {
+		t.Errorf("a server without binary logs: %s", f.out)
+	}
+	stack, _ := os.ReadFile(f.app.Layout.StackComposeFile())
+	if !strings.Contains(string(stack), "--disable-log-bin") {
+		t.Errorf("binary logs are not off:\n%s", stack)
+	}
+	f.sim.SetHook(func(c run.Cmd) (string, error, bool) {
+		if len(c.Args) > 1 && c.Args[0] == "exec" && strings.Contains(strings.Join(c.Args, " "), "binlog") {
+			return "14G\n", nil, true
+		}
+		return "", nil, false
+	})
+	if err := f.app.InitStack(ctx, StackOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.out.String(), "старые файлы удалены (14G)") {
+		t.Errorf("output:\n%s", f.out)
+	}
+	f.journalHas(t, "удалены двоичные логи mysql 14G")
+}
+
 func TestInitStackRefusesForeignContainers(t *testing.T) {
 	f := newFixture(t, false)
 	// the old "site" script made "traefik" with docker run, without sitectl labels
